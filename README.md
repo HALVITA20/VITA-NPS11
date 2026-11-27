@@ -2,7 +2,7 @@
 
 [![ORCID](https://img.shields.io/badge/ORCID-0009--0007--5518--7801-A6CE39?style=for-the-badge&logo=orcid&logoColor=white)](https://orcid.org/0009-0007-5518-7801)
 
-
+[![VITA-NPS11 DOI](https://img.shields.io/badge/DOI-VITA--NPS11-635BCE?style=for-the-badge&logo=zenodo&logoColor=white)](https://doi.org/10.5281/zenodo.24604210)
 
 VITA-NPS11 исследует архитектуру цифровых персонажей, которые не ограничиваются выполнением сценарных функций или генерацией диалогов, а обладают собственной историей, индивидуальным восприятием событий, долговременной памятью, состоянием и последствиями накопленного опыта.
 
