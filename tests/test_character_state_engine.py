@@ -39,6 +39,19 @@ class FakeEffectValidator:
         return effect
 
 
+class FakeCharacterStateStore:
+    def __init__(self, error=None):
+        self.error = error
+        self.saved_states = []
+
+    def save_character_state(self, state):
+        if self.error is not None:
+            raise self.error
+
+        self.saved_states.append(state)
+        return True
+
+
 def make_state() -> CharacterState:
     return CharacterState(
         character_id="character-a",
@@ -86,13 +99,37 @@ def test_constructor_accepts_validator_with_validate_method():
     engine = CharacterStateApplicationEngine(validator)
 
     assert engine.effect_validator is validator
+    assert engine.state_store is None
+
+
+def test_constructor_accepts_optional_state_store():
+    validator = FakeEffectValidator()
+    store = FakeCharacterStateStore()
+
+    engine = CharacterStateApplicationEngine(
+        validator,
+        state_store=store,
+    )
+
+    assert engine.effect_validator is validator
+    assert engine.state_store is store
+
+
+def test_constructor_rejects_store_without_save_method():
+    with pytest.raises(
+        TypeError,
+        match="save_character_state",
+    ):
+        CharacterStateApplicationEngine(
+            FakeEffectValidator(),
+            state_store=object(),
+        )
 
 
 def test_apply_validates_effect_before_transition():
     state = make_state()
     effect = make_effect()
     validator = FakeEffectValidator()
-
     engine = CharacterStateApplicationEngine(validator)
 
     updated = engine.apply(state, effect)
@@ -132,7 +169,9 @@ def test_apply_does_not_mutate_original_state():
 def test_apply_propagates_validation_error_without_transition():
     state = make_state()
     effect = make_effect()
-    validation_error = ValueError("effect provenance rejected")
+    validation_error = ValueError(
+        "effect provenance rejected"
+    )
     validator = FakeEffectValidator(error=validation_error)
 
     engine = CharacterStateApplicationEngine(validator)
@@ -171,9 +210,10 @@ def test_apply_rejects_invalid_effect_before_validation():
 
 def test_apply_rejects_effect_for_another_character_after_validation():
     state = make_state()
-    effect = make_effect(character_id="character-other")
+    effect = make_effect(
+        character_id="character-other"
+    )
     validator = FakeEffectValidator()
-
     engine = CharacterStateApplicationEngine(validator)
 
     with pytest.raises(CharacterStateTransitionError):
@@ -190,7 +230,9 @@ def test_apply_uses_effect_returned_by_validator():
         effect_id="effect-validated",
         value=0.4,
     )
-    validator = FakeEffectValidator(result=validated_effect)
+    validator = FakeEffectValidator(
+        result=validated_effect
+    )
 
     engine = CharacterStateApplicationEngine(validator)
 
@@ -236,3 +278,103 @@ def test_apply_preserves_character_identity():
     updated = engine.apply(state, effect)
 
     assert updated.character_id == "character-a"
+
+
+def test_apply_persists_updated_state():
+    state = make_state()
+    effect = make_effect()
+    validator = FakeEffectValidator()
+    store = FakeCharacterStateStore()
+
+    engine = CharacterStateApplicationEngine(
+        validator,
+        state_store=store,
+    )
+
+    updated = engine.apply(state, effect)
+
+    assert validator.calls == [effect]
+    assert len(store.saved_states) == 1
+    assert store.saved_states[0] is updated
+    assert store.saved_states[0].values["confidence"] == pytest.approx(
+        0.7
+    )
+
+
+def test_apply_does_not_persist_when_validation_fails():
+    state = make_state()
+    effect = make_effect()
+    validator = FakeEffectValidator(
+        error=ValueError("validation failed")
+    )
+    store = FakeCharacterStateStore()
+
+    engine = CharacterStateApplicationEngine(
+        validator,
+        state_store=store,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="validation failed",
+    ):
+        engine.apply(state, effect)
+
+    assert store.saved_states == []
+
+
+def test_apply_does_not_persist_when_transition_fails():
+    state = make_state()
+    effect = make_effect(
+        character_id="character-other"
+    )
+    validator = FakeEffectValidator()
+    store = FakeCharacterStateStore()
+
+    engine = CharacterStateApplicationEngine(
+        validator,
+        state_store=store,
+    )
+
+    with pytest.raises(CharacterStateTransitionError):
+        engine.apply(state, effect)
+
+    assert store.saved_states == []
+
+
+def test_apply_propagates_persistence_error():
+    state = make_state()
+    effect = make_effect()
+    persistence_error = RuntimeError(
+        "state persistence failed"
+    )
+    store = FakeCharacterStateStore(
+        error=persistence_error
+    )
+
+    engine = CharacterStateApplicationEngine(
+        FakeEffectValidator(),
+        state_store=store,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="state persistence failed",
+    ):
+        engine.apply(state, effect)
+
+    assert state.values["confidence"] == 0.5
+
+
+def test_apply_without_store_preserves_existing_behavior():
+    state = make_state()
+    effect = make_effect()
+    engine = CharacterStateApplicationEngine(
+        FakeEffectValidator(),
+        state_store=None,
+    )
+
+    updated = engine.apply(state, effect)
+
+    assert updated.values["confidence"] == pytest.approx(0.7)
+    assert updated.character_id == state.character_id
