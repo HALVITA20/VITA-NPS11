@@ -1,4 +1,4 @@
-## VITA-NPS11 — от NPC к цифровым субъектам
+## VITA-NPS11 — от NPC К Цифровым Субъектам
 
 [![ORCID](https://img.shields.io/badge/ORCID-0009--0007--5518--7801-A6CE39?style=for-the-badge&logo=orcid&logoColor=white)](https://orcid.org/0009-0007-5518-7801)
 
