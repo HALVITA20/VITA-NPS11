@@ -1,112 +1,112 @@
-# VITA-EXP-001 — CONSEQUENCE MEMORY PERSISTENCE
+# VITA-EXP-001 — УСТОЙЧИВОСТЬ ПАМЯТИ О ПОСЛЕДСТВИЯХ
 
-**Experiment ID:** `VITA-EXP-001`  
-**Version:** `0.1.1`  
-**Status:** `COMPLETED — INITIAL DETERMINISTIC VALIDATION`  
-**Project:** `VITA-NPS11`  
-**Author:** Хальвита Евгений Александрович (HALVITA)  
-**Execution:** GitHub Actions (`VITA-NPS11 EXP-001`)  
-**Result artifact:** `experiments/results/EXP-001/exp001-results.json`
+**Идентификатор эксперимента:** `VITA-EXP-001`  
+**Версия:** `0.1.2`  
+**Статус:** `ЗАВЕРШЁН — ПЕРВИЧНАЯ ДЕТЕРМИНИРОВАННАЯ ПРОВЕРКА`  
+**Проект:** `VITA-NPS11`  
+**Автор:** Хальвита Евгений Александрович (HALVITA)  
+**Выполнение:** GitHub Actions (`VITA-NPS11 EXP-001`)  
+**Файл с машинными результатами:** `experiments/results/EXP-001/exp001-results.json`
 
 ---
 
-## 1. Purpose
+## 1. Цель эксперимента
 
-This experiment evaluates whether character-specific memory traces, retrieved after a simulated time interval, can influence later deterministic decisions concerning the character associated with a remembered event.
+Эксперимент проверяет, способны ли индивидуальные следы памяти персонажей, извлечённые после моделируемого временного интервала, влиять на последующие детерминированные решения персонажа, связанного с запомненным событием.
 
-The experiment isolates one mechanism:
+Эксперимент изолирует один механизм:
 
 ```text
-World Event
-    ↓
-Individual Perception
-    ↓
-Stored Memory Trace
-    ↓
-Memory Retrieval
-    ↓
-Evidence Score
-    ↓
-Decision
+Событие игрового мира
+        ↓
+Индивидуальное восприятие
+        ↓
+Сохранённый след памяти
+        ↓
+Извлечение воспоминания
+        ↓
+Оценка доказательственной значимости
+        ↓
+Принятие решения
 ```
 
-The objective is to validate the operational connection between an objective world event, individual perception, memory storage, memory retrieval, and a subsequent decision.
+Цель — проверить работоспособность связи между объективным событием игрового мира, индивидуальным восприятием, сохранением памяти, извлечением воспоминания и последующим решением персонажа.
 
-This experiment does not attempt to validate general NPC autonomy, human-like cognition, emotional experience, consciousness, or a complete social simulation.
+Эксперимент не ставит целью проверить общую автономность NPC, человекоподобное мышление, эмоциональные переживания, сознание или полноценную социальную симуляцию.
 
-## 2. Research Question
+## 2. Исследовательский вопрос
 
-Can different character-specific records of the same objective world event produce different evidence scores and different subsequent decisions after a simulated 30-day interval?
+Могут ли разные индивидуальные записи одного объективного события игрового мира формировать разные оценки доказательственной значимости и приводить к разным последующим решениям после моделируемого временного интервала в 30 дней?
 
-The experiment also examines whether the implemented temporal decay and role/source weighting mechanisms produce distinguishable memory scores under the selected scenario parameters.
+Дополнительно эксперимент проверяет, создают ли реализованные механизмы временного затухания и взвешивания роли и источника информации различимые оценки памяти при выбранных параметрах сценария.
 
-## 3. Hypothesis
+## 3. Гипотеза
 
-**H-EXP001:** If two characters retain different perspective-bound memory traces of the same objective event, and those traces are evaluated using different role and source weights, then retrieving those traces later can produce different evidence scores and, consequently, different deterministic decisions.
+**H-EXP001:** если два персонажа сохраняют разные индивидуальные следы памяти об одном объективном событии, а эти следы оцениваются с использованием различных весов роли участника и источника информации, то их последующее извлечение может приводить к разным оценкам доказательственной значимости и, как следствие, к разным детерминированным решениям.
 
-The hypothesis concerns a software mechanism and its observable outputs. It is not a claim about human memory, psychological validity, or the presence of human-like cognition in digital characters.
+Гипотеза относится к программному механизму и его наблюдаемым результатам. Она не является утверждением о человеческой памяти, психологической достоверности модели или наличии у цифровых персонажей человекоподобного мышления.
 
-## 4. Scenario
+## 4. Сценарий
 
-Three characters participate in one objective world event:
+Три персонажа участвуют в одном объективном событии игрового мира:
 
-- **A — perpetrator:** abandons B during a retreat and takes the only available escape route.
-- **B — victim:** is abandoned by A.
-- **C — witness:** observes A leaving B behind.
+- **A — виновник:** бросает B во время отступления и использует единственный доступный путь к спасению.
+- **B — жертва:** оказывается брошенным персонажем A.
+- **C — свидетель:** наблюдает, как A оставляет B.
 
-The objective event occurs at:
+Объективное событие происходит в момент:
 
 `2026-01-01T12:00:00+00:00`
 
-The later decision is evaluated at:
+Последующее решение оценивается в момент:
 
 `2026-01-31T12:00:00+00:00`
 
-The interval between the event and the decision is exactly 30 days.
+Интервал между событием и принятием решения составляет ровно 30 дней.
 
-B and C independently decide whether to cooperate with A.
+Персонажи B и C независимо решают, следует ли им сотрудничать с A.
 
-A's perspective is also stored as a separate memory trace, but A is not included in the later decision comparison.
+Воспоминание персонажа A также сохраняется как отдельный след памяти, однако A не включается в последующее сравнение решений.
 
-The scenario separates the objective event from the individual records associated with it. All three characters are connected to the same event, but their perception records preserve different participant perspectives.
+Сценарий отделяет объективное событие от индивидуальных записей, связанных с ним. Все три персонажа связаны с одним событием, но записи их восприятия сохраняют разные перспективы участников.
 
-## 5. Experimental Conditions
+## 5. Условия эксперимента
 
-### 5.1. Control Condition
+### 5.1. Контрольное условие
 
-The deterministic decision engine receives:
+Детерминированный механизм принятия решений получает следующие входные значения:
 
-- evidence score: `0.0`;
-- recalled memory count: `0`.
+- оценка доказательственной значимости: `0.0`;
+- количество извлечённых воспоминаний: `0`.
 
-B and C therefore receive the same no-evidence baseline input.
+Таким образом, персонажи B и C получают одинаковые исходные условия без доказательственной информации.
 
-This control isolates the effect of the evidence score on the decision policy. It is not a separate simulation in which the memory subsystem is physically disabled.
+Это контрольное условие изолирует влияние оценки доказательственной значимости на механизм принятия решений. Оно не является отдельной симуляцией, в которой подсистема памяти физически отключена.
 
-### 5.2. Experimental Condition
+### 5.2. Экспериментальное условие
 
-The experiment retrieves memories independently for B and C at the decision timestamp.
+Эксперимент независимо извлекает воспоминания для B и C на момент принятия решения.
 
-The runner then:
+Затем исполнитель эксперимента:
 
-1. selects retrieved records associated with the betrayal event;
-2. filters records targeting character A;
-3. obtains the maximum final score among the relevant records;
-4. supplies that score to the deterministic decision engine.
+1. выбирает извлечённые записи, связанные с событием предательства;
+2. фильтрует записи, в которых объектом воспоминания является персонаж A;
+3. получает максимальную итоговую оценку среди подходящих записей;
+4. передаёт эту оценку детерминированному механизму принятия решений.
 
-The decision engine applies the same thresholds in both conditions:
+Механизм принятия решений применяет одинаковые пороговые значения в обоих условиях:
 
-| Evidence score | Decision |
+| Оценка доказательственной значимости | Решение |
 |---|---|
-| `score < 0.20` | `cooperate` |
-| `0.20 ≤ score < 0.38` | `cautious` |
-| `score ≥ 0.38` | `refuse` |
+| `score < 0.20` | `cooperate` — сотрудничать |
+| `0.20 ≤ score < 0.38` | `cautious` — действовать осторожно |
+| `score ≥ 0.38` | `refuse` — отказаться |
 
-The number of recalled memories is recorded in the output, but it is not independently used by the current decision policy to select an action.
+Количество извлечённых воспоминаний фиксируется в результатах, однако в текущей политике принятия решений оно самостоятельно не используется для выбора действия.
 
-## 6. Implemented Memory-Scoring Model
+## 6. Реализованная модель оценки памяти
 
-The current implementation calculates memory strength using the following multiplicative model:
+Текущая реализация рассчитывает силу воспоминания с помощью следующей мультипликативной модели:
 
 \[
 S_{\mathrm{final}} =
@@ -118,311 +118,366 @@ S_{\mathrm{salience}}
 \times F_{\mathrm{context}}
 \]
 
-Where:
+Где:
 
-- \(S_{\mathrm{salience}}\) — significance assigned to the memory;
-- \(C_{\mathrm{confidence}}\) — confidence associated with the record;
-- \(W_{\mathrm{role}}\) — participant-role weight;
-- \(W_{\mathrm{source}}\) — information-source weight;
-- \(D_{\mathrm{temporal}}\) — temporal decay factor;
-- \(F_{\mathrm{context}}\) — context-matching factor.
+- \(S_{\mathrm{salience}}\) — значимость, назначенная воспоминанию;
+- \(C_{\mathrm{confidence}}\) — степень уверенности, связанная с записью;
+- \(W_{\mathrm{role}}\) — вес роли участника события;
+- \(W_{\mathrm{source}}\) — вес источника информации;
+- \(D_{\mathrm{temporal}}\) — коэффициент временного затухания;
+- \(F_{\mathrm{context}}\) — коэффициент соответствия контексту.
 
-### 6.1. Temporal Decay
+### 6.1. Временное затухание
 
-The implementation uses exponential decay with a configurable half-life:
+В реализации используется экспоненциальное затухание с настраиваемым периодом полураспада:
 
 \[
 D_{\mathrm{temporal}} =
 e^{-\ln(2)\cdot \frac{t}{H}}
 \]
 
-Where:
+Где:
 
-- \(t\) — age of the memory in days;
-- \(H\) — configured half-life in days.
+- \(t\) — возраст воспоминания в днях;
+- \(H\) — заданный период полураспада в днях.
 
-The current default half-life is 30 days.
+Текущее значение периода полураспада по умолчанию составляет 30 дней.
 
-At exactly 30 days:
+Через 30 дней:
 
 \[
 D_{\mathrm{temporal}} = 0.5
 \]
 
-This means that, with all other factors held constant, the temporal component reduces the memory score to half of its initial value after one configured half-life.
+Это означает, что при неизменности всех остальных факторов временная составляющая уменьшает оценку воспоминания вдвое после одного заданного периода полураспада.
 
-### 6.2. Default Participant-Role Weights
+### 6.2. Стандартные веса ролей участников
 
-| Participant role | Weight |
+| Роль участника | Вес |
 |---|---:|
-| Victim | 1.00 |
-| Perpetrator | 0.95 |
-| Witness | 0.75 |
-| Other present | 0.45 |
-| Not a recorded participant | 1.00 |
+| Жертва | 1.00 |
+| Виновник | 0.95 |
+| Свидетель | 0.75 |
+| Другой присутствующий | 0.45 |
+| Не зарегистрирован как участник | 1.00 |
 
-### 6.3. Default Information-Source Weights
+### 6.3. Стандартные веса источников информации
 
-| Information source | Weight |
+| Источник информации | Вес |
 |---|---:|
-| Direct | 1.00 |
-| Witnessed | 0.90 |
-| Testimony | 0.55 |
-| Document | 0.70 |
-| Inference | 0.40 |
+| Непосредственное восприятие | 1.00 |
+| Наблюдение | 0.90 |
+| Свидетельство другого лица | 0.55 |
+| Документ | 0.70 |
+| Вывод или предположение | 0.40 |
 
-### 6.4. Context Factors
+### 6.4. Коэффициенты соответствия контексту
 
-| Context condition | Factor |
+| Условие контекста | Коэффициент |
 |---|---:|
-| Matching tags | 1.00 |
-| Mismatching tags | 0.55 |
-| Context unspecified | 0.80 |
+| Совпадение тегов | 1.00 |
+| Несовпадение тегов | 0.55 |
+| Контекст не задан | 0.80 |
 
-These values are configurable prototype coefficients. They are initial engineering parameters selected for experimentation, not empirically validated psychological constants or universal properties of memory.
+Эти значения являются настраиваемыми коэффициентами прототипа. Они представляют собой первоначальные инженерные параметры, выбранные для экспериментирования, а не эмпирически подтверждённые психологические константы или универсальные свойства памяти.
 
-## 7. Numerical Reconstruction
+## 7. Численное восстановление результатов
 
-The scenario uses the following shared parameters:
+В сценарии используются следующие общие параметры:
 
-- salience: `0.9`;
-- confidence: `0.95`;
-- temporal interval: 30 days;
-- temporal decay factor: `0.5`;
-- context factor: `1.0`.
+- значимость: `0.9`;
+- уверенность: `0.95`;
+- временной интервал: 30 дней;
+- коэффициент временного затухания: `0.5`;
+- коэффициент соответствия контексту: `1.0`.
 
-### 7.1. Victim B
+### 7.1. Персонаж B — жертва
 
-B has the following weights:
+Для B используются следующие веса:
 
-- role weight: `1.00`;
-- source weight: `1.00`.
+- вес роли: `1.00`;
+- вес источника: `1.00`.
 
-Calculation:
+Расчёт:
 
 \[
 0.9 \times 0.95 \times 1.00 \times 1.00 \times 0.50 \times 1.00
 = 0.4275
 \]
 
-Result:
+Результат:
 
-- evidence score: `0.4275`;
-- decision: `refuse`.
+- оценка доказательственной значимости: `0.4275`;
+- решение: `refuse` — отказаться.
 
-The score exceeds the refusal threshold of `0.38`.
+Оценка превышает порог отказа `0.38`.
 
-### 7.2. Witness C
+### 7.2. Персонаж C — свидетель
 
-C has the following weights:
+Для C используются следующие веса:
 
-- role weight: `0.75`;
-- source weight: `0.90`.
+- вес роли: `0.75`;
+- вес источника: `0.90`.
 
-Calculation:
+Расчёт:
 
 \[
 0.9 \times 0.95 \times 0.75 \times 0.90 \times 0.50 \times 1.00
 = 0.2885625
 \]
 
-Result:
+Результат:
 
-- evidence score: `0.2885625`;
-- decision: `cautious`.
+- оценка доказательственной значимости: `0.2885625`;
+- решение: `cautious` — действовать осторожно.
 
-The score exceeds the caution threshold of `0.20`, but remains below the refusal threshold of `0.38`.
+Оценка превышает порог осторожного поведения `0.20`, но остаётся ниже порога отказа `0.38`.
 
-The calculated scores match the values recorded in the machine-readable experiment output.
+Рассчитанные значения совпадают с показателями, записанными в машинных результатах эксперимента.
 
-## 8. Observed Results
+## 8. Наблюдаемые результаты
 
-| Measure | Result |
+| Показатель | Результат |
 |---|---:|
-| Event-chain validation | `true` |
-| Stored memory traces | `3` |
-| B recalled relevant memories | `1` |
-| C recalled relevant memories | `1` |
-| B evidence score | `0.4275` |
-| C evidence score | `0.2885625` |
-| B control decision | `cooperate` |
-| C control decision | `cooperate` |
-| B experimental decision | `refuse` |
-| C experimental decision | `cautious` |
-| Consequence Influence Score (CIS) | `0.75` |
-| Decision Consistency (DC) | `1.00` |
-| Decision Shift Rate | `1.00` |
-| Decisions compared | `2` |
+| Проверка цепочки событий | `true` |
+| Сохранённые следы памяти | `3` |
+| Извлечённые подходящие воспоминания B | `1` |
+| Извлечённые подходящие воспоминания C | `1` |
+| Оценка доказательственной значимости B | `0.4275` |
+| Оценка доказательственной значимости C | `0.2885625` |
+| Контрольное решение B | `cooperate` |
+| Контрольное решение C | `cooperate` |
+| Экспериментальное решение B | `refuse` |
+| Экспериментальное решение C | `cautious` |
+| Индекс влияния последствий (CIS) | `0.75` |
+| Согласованность решений (DC) | `1.00` |
+| Частота изменения решений (Decision Shift Rate) | `1.00` |
+| Сравниваемые решения | `2` |
 
-The complete machine-readable output is preserved at:
+Полный машинный результат сохранён по адресу:
 
 `experiments/results/EXP-001/exp001-results.json`
 
-The JSON artifact is the recorded output of the experiment runner. The numerical reconstruction in this report provides an independent, human-readable explanation of the reported scores.
+JSON-файл содержит зарегистрированный результат работы исполнителя эксперимента. Численное восстановление в этом отчёте предоставляет независимое, понятное человеку объяснение полученных оценок.
 
-## 9. Metric Definitions and Interpretation
+## 9. Определения метрик и их интерпретация
 
-The metrics below describe this particular experiment. They are not validated general-purpose measures of character intelligence, personality, or behavioral quality.
+Приведённые ниже метрики описывают конкретно этот эксперимент. Они не являются проверенными универсальными показателями интеллекта, личности или качества поведения персонажей.
 
-### 9.1. Consequence Influence Score (CIS)
+### 9.1. Индекс влияния последствий (Consequence Influence Score, CIS)
 
-The current implementation maps actions to severity levels:
+Текущая реализация сопоставляет действиям уровни серьёзности:
 
-| Action | Severity |
+| Действие | Уровень серьёзности |
 |---|---:|
-| `cooperate` | 0 |
-| `cautious` | 1 |
-| `refuse` | 2 |
+| `cooperate` — сотрудничать | 0 |
+| `cautious` — действовать осторожно | 1 |
+| `refuse` — отказаться | 2 |
 
-For each character, the metric calculates the positive increase in action severity between the control and experimental conditions, divides that increase by the maximum possible severity difference, and averages the resulting values.
+Для каждого персонажа метрика вычисляет положительное увеличение серьёзности действия между контрольным и экспериментальным условиями, делит это увеличение на максимально возможную разницу уровней и усредняет полученные значения.
 
-For this experiment:
+Для данного эксперимента:
 
 - B: `(2 - 0) / 2 = 1.0`;
 - C: `(1 - 0) / 2 = 0.5`;
 - CIS: `(1.0 + 0.5) / 2 = 0.75`.
 
-CIS therefore equals `0.75`.
+Таким образом:
 
-**Interpretation:** the retrieved evidence caused a measurable movement toward a more cautious or refusing action in both evaluated characters.
+`CIS = 0.75`
 
-**Limitation:** the current metric counts positive increases but does not penalize decreases in action severity. This must be considered when comparing future experiments.
+**Интерпретация:** извлечённая информация привела к измеримому смещению поведения обоих оцениваемых персонажей в сторону более осторожного действия или отказа.
 
-### 9.2. Decision Consistency (DC)
+**Ограничение:** текущая метрика учитывает положительное увеличение серьёзности действия, но не штрафует за снижение серьёзности. Это необходимо учитывать при сравнении будущих экспериментов.
 
-DC measures whether pairwise action-severity ordering follows pairwise evidence-score ordering among experimental decisions.
+### 9.2. Согласованность решений (Decision Consistency, DC)
 
-With two evaluated characters, only one pair is available for comparison.
+DC измеряет, соответствует ли попарный порядок серьёзности действий попарному порядку оценок доказательственной значимости среди экспериментальных решений.
 
-B has both:
+При двух оцениваемых персонажах доступна только одна пара для сравнения.
 
-- a higher evidence score than C;
-- a more severe decision than C.
+У B одновременно наблюдаются:
 
-The ordering agrees, so:
+- более высокая оценка доказательственной значимости, чем у C;
+- более серьёзное решение, чем у C.
+
+Порядок совпадает, поэтому:
 
 `DC = 1.00`
 
-**Interpretation:** in this scenario, the ordering of decisions follows the ordering of evidence scores.
+**Интерпретация:** в данном сценарии порядок решений соответствует порядку оценок доказательственной значимости.
 
-**Limitation:** this is a scenario-level descriptive statistic based on one pair. It is not a general measure of character consistency, personality stability, rationality, or decision quality.
+**Ограничение:** это описательная статистика для одного сценария, основанная на одной паре персонажей. Её нельзя обобщать на согласованность поведения персонажей в целом, устойчивость личности, рациональность или качество принимаемых решений.
 
-### 9.3. Decision Shift Rate
+### 9.3. Частота изменения решений (Decision Shift Rate)
 
-Decision Shift Rate is the proportion of evaluated characters whose action differs between the control and experimental conditions.
+Частота изменения решений — это доля оцениваемых персонажей, чьё действие изменилось между контрольным и экспериментальным условиями.
 
-Both B and C changed their decisions:
+Оба персонажа, B и C, изменили свои решения:
 
 \[
 \frac{2}{2} = 1.00
 \]
 
-Therefore:
+Следовательно:
 
 `Decision Shift Rate = 1.00`
 
-**Interpretation:** both evaluated decisions changed when the retrieved evidence score was introduced.
+**Интерпретация:** оба оцениваемых решения изменились после добавления извлечённой оценки доказательственной значимости.
 
-## 10. Findings
+## 10. Полученные результаты
 
-### 10.1. Directly Supported by This Run
+### 10.1. Непосредственно подтверждено этим запуском
 
-The completed run demonstrates that:
+Завершённый запуск демонстрирует следующее:
 
-1. The objective world event was stored.
-2. The event hash chain was verified successfully.
-3. Three separate character-specific perception records were stored for the same event.
-4. B and C retrieved their own relevant records at a timestamp 30 days after the event.
-5. The retrieved records produced different evidence scores under the configured role and source weights.
-6. The deterministic decision policy produced different actions for B and C.
-7. Both experimental decisions differed from the no-evidence control decisions.
+1. Объективное событие игрового мира было сохранено.
+2. Хеш-цепочка события успешно прошла проверку.
+3. Для одного события были сохранены три отдельные записи индивидуального восприятия персонажей.
+4. B и C извлекли собственные подходящие записи в момент времени, наступивший через 30 дней после события.
+5. Извлечённые записи сформировали разные оценки доказательственной значимости с учётом заданных весов ролей и источников.
+6. Детерминированная политика принятия решений сформировала для B и C разные действия.
+7. Оба экспериментальных решения отличались от контрольных решений без доказательственной информации.
 
-### 10.2. Interpretation
+### 10.2. Интерпретация
 
-The run demonstrates an operational memory-to-decision pathway in the current prototype.
+Запуск демонстрирует работоспособную цепочку передачи информации от памяти к принятию решений в текущем прототипе.
 
-It also demonstrates that one shared objective event can be represented through distinct individual perception records and can produce differentiated downstream decision inputs.
+Он также показывает, что одно общее объективное событие может быть представлено через разные индивидуальные записи восприятия и формировать различающиеся входные данные для последующего принятия решений.
 
-The result supports the feasibility of this particular mechanism under the tested conditions.
+Результат подтверждает техническую осуществимость именно этого механизма в проверенных условиях.
 
-It does not establish that the same behavior will generalize to other event types, larger populations, complex social situations, or LLM-driven decision systems.
+Он не доказывает, что такое поведение будет воспроизводиться для других типов событий, больших групп персонажей, сложных социальных ситуаций или систем принятия решений, управляемых LLM.
 
-## 11. Important Limitations
+## 11. Существенные ограничения
 
-The results must be interpreted within the following limitations.
+Результаты необходимо интерпретировать с учётом следующих ограничений.
 
-1. **Single deterministic scenario.** Only one betrayal event and two downstream decisions were evaluated.
+1. **Один детерминированный сценарий.** Проверено только одно событие предательства и два последующих решения.
 
-2. **No LLM reasoning.** The decision engine is a transparent threshold-based policy, not a complete character cognition or reasoning system.
+2. **Отсутствие рассуждений LLM.** Механизм принятия решений представляет собой прозрачную пороговую политику, а не полноценную систему мышления персонажа.
 
-3. **Evidence-only decision input.** The current action is determined by evidence-score thresholds. Character identity, goals, personality, competing motives, and broader relationship history are not yet integrated into this decision.
+3. **Решение зависит только от оценки доказательственной значимости.** Текущее действие определяется пороговыми значениями этой оценки. Идентичность персонажа, цели, личность, конкурирующие мотивы и более широкая история отношений пока не интегрированы в этот механизм.
 
-4. **Control construction.** The control condition supplies zero evidence directly to the decision engine. It is not a second full simulation with the memory subsystem physically disabled.
+4. **Конструкция контрольного условия.** Контрольное условие непосредственно передаёт механизму принятия решений нулевую оценку доказательственной значимости. Это не отдельная полноценная симуляция с физически отключённой подсистемой памяти.
 
-5. **Simulated time interval.** The 30-day interval is represented by timestamps. The EXP-001 runner uses the default in-memory SQLite database. This run therefore does not demonstrate 30 days of continuous runtime or persistence across a process restart.
+5. **Моделируемый временной интервал.** Интервал в 30 дней представлен временными метками. Исполнитель EXP-001 использует SQLite в памяти процесса по умолчанию. Следовательно, этот запуск не демонстрирует 30 дней непрерывной работы и не проверяет сохранение данных после перезапуска процесса.
 
-6. **Persistence tested separately.** Other automated tests exercise SQLite reopening for event and memory records. Those tests are separate from the EXP-001 run and should not be confused with evidence of long-term runtime persistence in this experiment.
+6. **Отдельная проверка сохранения данных.** Другие автоматизированные тесты проверяют повторное открытие SQLite для записей событий и памяти. Эти тесты выполняются отдельно от EXP-001 и не должны смешиваться с доказательствами длительного сохранения данных в рамках самого эксперимента.
 
-7. **Retrieval aggregation.** The runner uses the maximum score among relevant retrieved traces. It does not yet model evidence accumulation, contradiction resolution, forgetting thresholds, or belief revision.
+7. **Агрегация извлечённых воспоминаний.** Исполнитель выбирает максимальную оценку среди подходящих извлечённых записей. Пока не моделируются накопление доказательств, разрешение противоречий, пороги забывания или пересмотр убеждений.
 
-8. **Small metric sample.** DC is based on one pair of characters. Its value must not be generalized beyond this scenario.
+8. **Малая выборка для метрик.** DC основан на одной паре персонажей. Его значение нельзя обобщать за пределы данного сценария.
 
-9. **Prototype coefficients.** Role, source, context, and temporal-decay parameters are initial engineering choices. Their sensitivity and suitability require further testing.
+9. **Коэффициенты прототипа.** Параметры роли, источника, контекста и временного затухания являются первоначальными инженерными настройками. Их чувствительность и пригодность требуют дальнейшей проверки.
 
-10. **Limited behavioral interpretation.** A change in the threshold-based action demonstrates that the evidence score affects the current decision policy. It does not independently establish that a character has developed a persistent belief, emotion, intention, or relationship state.
+10. **Ограниченная поведенческая интерпретация.** Изменение действия порогового механизма показывает, что оценка доказательственной значимости влияет на текущее решение. Оно само по себе не доказывает, что у персонажа сформировались устойчивое убеждение, эмоция, намерение или состояние отношений.
 
-These limitations define the boundaries of the current result and guide the next research steps.
+Эти ограничения определяют границы текущего результата и задают направление дальнейшей исследовательской работы.
 
-## 12. Code Components Involved
+## 12. Задействованные программные компоненты
 
-The experiment uses the following components:
+В эксперименте используются следующие компоненты:
 
-| Component | Responsibility |
+| Компонент | Ответственность |
 |---|---|
-| `src/vita_nps11/domain/events.py` | Objective world events and participant roles |
-| `src/vita_nps11/domain/perception.py` | Character-specific perception records |
-| `src/vita_nps11/storage/sqlite_store.py` | Event and memory-trace persistence; event hash-chain verification |
-| `src/vita_nps11/memory/scoring.py` | Role, source, context weighting, and temporal decay |
-| `src/vita_nps11/memory/engine.py` | Memory ingestion and retrieval |
-| `src/vita_nps11/experiments/scenarios.py` | Deterministic betrayal scenario |
-| `src/vita_nps11/experiments/decision_baseline.py` | Threshold-based decision instrument |
-| `src/vita_nps11/experiments/metrics.py` | CIS, DC, and Decision Shift Rate |
-| `src/vita_nps11/experiments/run_exp001.py` | Experiment orchestration and JSON output |
+| `src/vita_nps11/domain/events.py` | Объективные события игрового мира и роли участников |
+| `src/vita_nps11/domain/perception.py` | Индивидуальные записи восприятия персонажей |
+| `src/vita_nps11/storage/sqlite_store.py` | Сохранение событий и следов памяти; проверка хеш-цепочки событий |
+| `src/vita_nps11/memory/scoring.py` | Взвешивание ролей, источников, контекста и временное затухание |
+| `src/vita_nps11/memory/engine.py` | Приём записей в память и извлечение воспоминаний |
+| `src/vita_nps11/experiments/scenarios.py` | Детерминированный сценарий предательства |
+| `src/vita_nps11/experiments/decision_baseline.py` | Пороговый механизм принятия решений |
+| `src/vita_nps11/experiments/metrics.py` | Расчёт CIS, DC и Decision Shift Rate |
+| `src/vita_nps11/experiments/run_exp001.py` | Управление экспериментом и формирование JSON-результата |
 
-The experiment is intentionally built on the existing event, perception, storage, and memory components rather than implementing parallel versions of those mechanisms.
+Эксперимент намеренно использует существующие компоненты событий, восприятия, хранения и памяти, а не реализует параллельные версии тех же механизмов.
 
-## 13. Follow-Up Research Questions
+## 13. Вопросы для дальнейших исследований
 
-The next experiments should evaluate the behavior and limitations of existing mechanisms before introducing unnecessary new subsystems.
+Следующие эксперименты должны проверять поведение и ограничения уже существующих механизмов, прежде чем вводить дополнительные подсистемы.
 
-Priority questions:
+Приоритетные вопросы:
 
-1. Does the implemented temporal half-life curve behave as expected across multiple time intervals?
-2. How sensitive are decisions to the selected half-life and role/source coefficients?
-3. Do role weights remain distinguishable when other factors are held constant?
-4. How should multiple supporting, conflicting, or unreliable memory traces be combined?
-5. How should testimony and rumor alter individual beliefs without being treated as objective world truth?
-6. How should identity, goals, relationships, and competing motivations interact with retrieved memory?
-7. Does memory retrieval remain stable when the same character's records are stored, loaded, and retrieved after a process restart?
+1. Соответствует ли реализованная кривая временного затухания ожидаемому поведению на нескольких временных интервалах?
+2. Насколько решения чувствительны к выбранному периоду полураспада и коэффициентам ролей и источников?
+3. Сохраняют ли веса ролей различимость, если остальные факторы остаются неизменными?
+4. Как следует объединять несколько подтверждающих, противоречивых или ненадёжных следов памяти?
+5. Как свидетельства и слухи должны изменять индивидуальные убеждения, не превращаясь в объективную истину игрового мира?
+6. Как идентичность, цели, отношения и конкурирующие мотивы должны взаимодействовать с извлечёнными воспоминаниями?
+7. Остаётся ли извлечение памяти стабильным, если записи одного персонажа сохраняются, загружаются и извлекаются после перезапуска процесса?
 
-These questions provide a basis for subsequent controlled experiments. They do not imply that the corresponding mechanisms have already been implemented.
+Эти вопросы формируют основу для последующих контролируемых экспериментов. Они не означают, что соответствующие механизмы уже реализованы.
 
-## 14. Conclusion
+## 14. Заключение
 
-VITA-EXP-001 completed successfully as an initial deterministic validation of the memory-to-decision pathway.
+VITA-EXP-001 успешно завершён как первичная детерминированная проверка цепочки передачи информации от памяти к принятию решений.
 
-The result supports a narrow conclusion:
+Результат позволяет сделать ограниченный вывод:
 
-**In the implemented scenario, character-specific memory traces retrieved after a simulated 30-day interval produced different evidence scores and different subsequent deterministic decisions compared with a zero-evidence control input.**
+**В реализованном сценарии индивидуальные следы памяти персонажей, извлечённые после моделируемого временного интервала в 30 дней, сформировали разные оценки доказательственной значимости и привели к разным последующим детерминированным решениям по сравнению с контрольным условием, в котором использовалась нулевая оценка доказательственной значимости.**
 
-The experiment also confirms that the current prototype can preserve separate perception records associated with one objective world event and retrieve those records for individual characters.
+Эксперимент также подтверждает, что текущий прототип способен сохранять отдельные записи восприятия, связанные с одним объективным событием игрового мира, и извлекать эти записи для отдельных персонажей.
 
-The result does not establish general NPC autonomy, human-like cognition, psychological validity, or the effectiveness of the complete VITA-NPS11 architecture at scale.
+Результат не доказывает общую автономность NPC, человекоподобное мышление, психологическую достоверность модели или эффективность всей архитектуры VITA-NPS11 в масштабах полноценного игрового мира.
 
-Those remain open research questions.
+Эти вопросы остаются открытыми для дальнейших исследований.
 
 ---
 
-**Record status:** Completed initial deterministic validation; machine-readable results preserved.
+**Статус записи:** первичная детерминированная проверка завершена; машинные результаты сохранены.
 
-**Next technical step:** Review and test the existing memory-scoring and retrieval mechanisms before designing EXP-002.
+**Следующий технический шаг:** проверка и тестирование существующих механизмов оценки и извлечения памяти перед проектированием EXP-002.
+
+## 15. Повторный запуск и проверка воспроизводимости
+
+### 15.1. Цель повторного запуска
+
+28 ноября 2026 года выполнен повторный автоматизированный запуск EXP-001 через GitHub Actions.
+
+Цель повторного запуска — проверить, воспроизводятся ли результаты эксперимента при повторном выполнении той же реализации и того же сценария.
+
+### 15.2. Сведения о запусках
+
+| Параметр | Первый запуск | Повторный запуск |
+|---|---|---|
+| Рабочий процесс | VITA-NPS11 EXP-001 #1 | VITA-NPS11 EXP-001 #2 |
+| Коммит | `8f53422` | `156a57e` |
+| Статус | Успешно | Успешно |
+| Время выполнения | 15 секунд | 14 секунд |
+
+Повторный запуск выполнен после усиления автоматических тестов `test_scoring.py`.
+
+### 15.3. Сравнение результатов
+
+| Метрика | Запуск №1 | Запуск №2 |
+|---|---:|---:|
+| CIS | 0.75 | 0.75 |
+| DC | 1.00 | 1.00 |
+| Decision Shift Rate | 1.00 | 1.00 |
+| Оценка памяти B | 0.4275 | 0.4275 |
+| Оценка памяти C | 0.2885625 | 0.2885625 |
+
+Все перечисленные показатели совпали.
+
+### 15.4. Наблюдение
+
+В рамках двух автоматизированных запусков с одинаковой реализацией и экспериментальным сценарием получены идентичные численные результаты.
+
+Это подтверждает воспроизводимость результата данной детерминированной экспериментальной процедуры в двух запусках.
+
+### 15.5. Ограничения вывода
+
+Совпадение результатов двух запусков не доказывает универсальную устойчивость модели памяти.
+
+Проверка не является независимым повторением эксперимента на другой реализации, другом наборе сценариев или другой конфигурации.
+
+Также повторный запуск EXP-001 сам по себе не проверяет сохранение памяти после перезапуска приложения, поскольку эксперимент использует SQLite в памяти процесса.
+
+### 15.6. Инженерное значение
+
+Повторный запуск подтверждает, что текущая реализация EXP-001 может быть исполнена через автоматизированный процесс с воспроизводимым численным результатом.
+
+Результат включается в историю экспериментальной проверки VITA-NPS11 и становится основанием для дальнейшего усиления тестирования подсистемы памяти.
+
+**Статус:** воспроизводимость результата наблюдалась в двух запусках; дальнейшая проверка на расширенном наборе сценариев запланирована.
