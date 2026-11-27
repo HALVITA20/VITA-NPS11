@@ -148,6 +148,7 @@ def test_unknown_consequence_is_rejected(store):
 def test_effect_character_must_match_consequence(store):
     effect = make_effect(
         character_id="traitor",
+        target_character_id=None,
     )
 
     with pytest.raises(InvalidConsequenceEffectError):
