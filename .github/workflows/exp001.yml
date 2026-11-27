@@ -1,0 +1,44 @@
+
+name: VITA-NPS11 EXP-001
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/vita_nps11/**"
+      - "tests/**"
+      - ".github/workflows/exp001.yml"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Run tests
+        run: python -m pytest -v
+
+      - name: Run EXP-001
+        run: python -m vita_nps11.experiments.run_exp001 --output artifacts/exp001-results.json
+
+      - name: Upload experiment results
+        uses: actions/upload-artifact@v4
+        with:
+          name: vita-exp-001-results
+          path: artifacts/exp001-results.json
