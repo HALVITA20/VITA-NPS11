@@ -1,0 +1,48 @@
+
+cff-version: 1.2.0
+message: "If you use VITA-NPS11 in research, software development, or other work, please cite this project using the metadata below."
+
+title: "VITA-NPS11: Autonomous Digital Character Engineering"
+
+abstract: >-
+  VITA-NPS11 is an independent research and engineering project exploring
+  architectures for autonomous digital characters and persistent social
+  simulation worlds. The project investigates individual character identity,
+  perspective-bound perception, persistent memory, consequence processing,
+  relationship dynamics, and state evolution. Its central architectural
+  direction is Consequence-Centered Character Architecture (C3A), in which
+  significant experiences can produce traceable consequences and persistent
+  changes in character state. The implementation is developed incrementally
+  through modular software components, automated tests, and reproducible
+  experiments. VITA-NPS11 is an experimental architecture, not a completed
+  game engine and not a claim about artificial consciousness.
+
+authors:
+  - family-names: "Хальвита"
+    given-names: "Евгений Александрович"
+    alias: "HALVITA"
+    orcid: "https://orcid.org/0009-0007-5518-7801"
+
+version: "0.1.1"
+doi: "10.5281/zenodo.24604210"
+date-released: "2026-11-28"
+
+type: software
+license: GPL-3.0-only
+
+repository-code: "https://github.com/HALVITA20/VITA-NPS11"
+url: "https://github.com/HALVITA20/VITA-NPS11"
+
+keywords:
+  - "VITA-NPS11"
+  - "HALVITA"
+  - "Autonomous Digital Character Engineering"
+  - "autonomous digital characters"
+  - "NPC architecture"
+  - "Consequence-Centered Character Architecture"
+  - "C3A"
+  - "character memory"
+  - "persistent consequences"
+  - "social simulation"
+  - "game artificial intelligence"
+  - "research software"
