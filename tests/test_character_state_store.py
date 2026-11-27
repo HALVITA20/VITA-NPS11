@@ -12,6 +12,8 @@ from vita_nps11.domain.consequence_effects import (
     EffectOperation,
 )
 from vita_nps11.storage.character_state_store import (
+    ConcurrentCharacterStateUpdateError,
+    DuplicateAppliedEffectError,
     SQLiteCharacterStateStore,
 )
 
@@ -63,7 +65,6 @@ def make_effect(**overrides):
 @pytest.fixture
 def store():
     database = SQLiteCharacterStateStore()
-
     yield database
     database.close()
 
@@ -247,6 +248,295 @@ def test_application_engine_persists_relationship_updates_to_sqlite(store):
         )
         == 0.8
     )
+
+
+def test_apply_effect_once_persists_state_and_effect_atomically(store):
+    initial_state = make_state()
+    effect = make_effect()
+
+    updated_state = make_state(
+        values={
+            "confidence": 0.8,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    result = store.apply_effect_once(
+        effect,
+        initial_state,
+        updated_state,
+    )
+
+    assert result == updated_state
+    assert store.get_character_state("character-a") == updated_state
+
+
+def test_apply_effect_once_does_not_apply_identical_effect_twice(store):
+    initial_state = make_state()
+    effect = make_effect()
+
+    first_updated_state = make_state(
+        values={
+            "confidence": 0.8,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    second_updated_state = make_state(
+        values={
+            "confidence": 0.9,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    first_result = store.apply_effect_once(
+        effect,
+        initial_state,
+        first_updated_state,
+    )
+
+    repeated_result = store.apply_effect_once(
+        effect,
+        initial_state,
+        second_updated_state,
+    )
+
+    assert first_result == first_updated_state
+
+    # A retry returns the currently persisted state.
+    # It must not overwrite it with another calculated result.
+    assert repeated_result == first_updated_state
+    assert store.get_character_state("character-a") == first_updated_state
+
+
+def test_apply_effect_once_rejects_reused_id_with_different_content(store):
+    initial_state = make_state()
+    effect = make_effect()
+
+    updated_state = make_state(
+        values={
+            "confidence": 0.8,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    store.apply_effect_once(
+        effect,
+        initial_state,
+        updated_state,
+    )
+
+    conflicting_effect = make_effect(value=0.3)
+
+    with pytest.raises(DuplicateAppliedEffectError):
+        store.apply_effect_once(
+            conflicting_effect,
+            initial_state,
+            updated_state,
+        )
+
+    assert store.get_character_state("character-a") == updated_state
+
+
+def test_apply_effect_once_rejects_stale_expected_state(store):
+    initial_state = make_state()
+    store.save_character_state(initial_state)
+
+    stale_state = make_state(
+        values={
+            "confidence": 0.6,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    effect = make_effect()
+
+    updated_state = make_state(
+        values={
+            "confidence": 0.9,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    with pytest.raises(ConcurrentCharacterStateUpdateError):
+        store.apply_effect_once(
+            effect,
+            stale_state,
+            updated_state,
+        )
+
+    # A failed transaction must not modify the stored state.
+    assert store.get_character_state("character-a") == initial_state
+
+    # The same effect ID remains available after the failed transaction.
+    valid_updated_state = make_state(
+        values={
+            "confidence": 0.8,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    result = store.apply_effect_once(
+        effect,
+        initial_state,
+        valid_updated_state,
+    )
+
+    assert result == valid_updated_state
+
+
+def test_apply_effect_once_rejects_states_from_different_characters(store):
+    effect = make_effect()
+
+    initial_state = make_state()
+
+    updated_state = make_state(
+        character_id="character-other",
+        values={"confidence": 0.8},
+        relationships={},
+    )
+
+    with pytest.raises(ValueError):
+        store.apply_effect_once(
+            effect,
+            initial_state,
+            updated_state,
+        )
+
+
+def test_apply_effect_once_rejects_invalid_effect(store):
+    state = make_state()
+
+    with pytest.raises(TypeError):
+        store.apply_effect_once(
+            "not-an-effect",
+            state,
+            state,
+        )
+
+
+def test_apply_effect_once_rejects_invalid_expected_state(store):
+    effect = make_effect()
+    state = make_state()
+
+    with pytest.raises(TypeError):
+        store.apply_effect_once(
+            effect,
+            "not-a-state",
+            state,
+        )
+
+
+def test_apply_effect_once_rejects_invalid_updated_state(store):
+    effect = make_effect()
+    state = make_state()
+
+    with pytest.raises(TypeError):
+        store.apply_effect_once(
+            effect,
+            state,
+            "not-a-state",
+        )
+
+
+def test_applied_effect_survives_database_reopen(tmp_path):
+    database_path = tmp_path / "applied_effects.db"
+
+    initial_state = make_state()
+    effect = make_effect()
+
+    updated_state = make_state(
+        values={
+            "confidence": 0.8,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    first_store = SQLiteCharacterStateStore(database_path)
+
+    try:
+        first_store.apply_effect_once(
+            effect,
+            initial_state,
+            updated_state,
+        )
+    finally:
+        first_store.close()
+
+    second_store = SQLiteCharacterStateStore(database_path)
+
+    try:
+        repeated_result = second_store.apply_effect_once(
+            effect,
+            initial_state,
+            make_state(
+                values={
+                    "confidence": 0.9,
+                    "fear": 0.2,
+                    "stress": 0.4,
+                }
+            ),
+        )
+
+        assert repeated_result == updated_state
+        assert second_store.get_character_state("character-a") == updated_state
+    finally:
+        second_store.close()
+
+
+def test_retry_of_old_effect_returns_latest_state_without_reapplying(store):
+    initial_state = make_state()
+    first_effect = make_effect(effect_id="effect-001")
+
+    first_updated_state = make_state(
+        values={
+            "confidence": 0.8,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    store.apply_effect_once(
+        first_effect,
+        initial_state,
+        first_updated_state,
+    )
+
+    second_effect = make_effect(
+        effect_id="effect-002",
+        value=0.1,
+    )
+
+    second_updated_state = make_state(
+        values={
+            "confidence": 0.9,
+            "fear": 0.2,
+            "stress": 0.4,
+        }
+    )
+
+    store.apply_effect_once(
+        second_effect,
+        first_updated_state,
+        second_updated_state,
+    )
+
+    retry_result = store.apply_effect_once(
+        first_effect,
+        initial_state,
+        first_updated_state,
+    )
+
+    assert retry_result == second_updated_state
+    assert store.get_character_state("character-a") == second_updated_state
 
 
 if __name__ == "__main__":
