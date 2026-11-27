@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from vita_nps11.consequence_effects import (
+from vita_nps11.domain.consequence_effects import (
     CharacterStateEffect,
     EffectOperation,
 )
@@ -86,19 +86,13 @@ def test_required_string_fields_are_validated(
         make_effect(**{field_name: invalid_value})
 
 
-@pytest.mark.parametrize(
-    "value",
-    [-1.0001, 1.0001],
-)
+@pytest.mark.parametrize("value", [-1.0001, 1.0001])
 def test_add_rejects_values_outside_normalized_range(value):
     with pytest.raises(ValueError):
         make_effect(value=value)
 
 
-@pytest.mark.parametrize(
-    "value",
-    [-0.0001, 1.0001],
-)
+@pytest.mark.parametrize("value", [-0.0001, 1.0001])
 def test_set_rejects_values_outside_normalized_range(value):
     with pytest.raises(ValueError):
         make_effect(
@@ -150,10 +144,7 @@ def test_general_effect_has_no_relationship_target():
     assert effect.is_relationship_effect is False
 
 
-@pytest.mark.parametrize(
-    "target",
-    ["", " ", 123],
-)
+@pytest.mark.parametrize("target", ["", " ", 123])
 def test_rejects_invalid_relationship_target(target):
     with pytest.raises(ValueError):
         make_effect(target_character_id=target)
