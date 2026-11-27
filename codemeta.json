@@ -1,0 +1,84 @@
+
+{
+  "@context": [
+    "https://doi.org/10.5063/schema/codemeta-2.0",
+    "https://schema.org"
+  ],
+  "@type": "SoftwareSourceCode",
+  "name": "VITA-NPS11",
+  "alternateName": [
+    "VITA NPS11",
+    "VITA-NPS11 Autonomous Digital Character Architecture"
+  ],
+  "description": "VITA-NPS11 is an independent research and engineering project by HALVITA exploring architectures for autonomous digital characters, persistent character evolution, consequence-centered simulation, and dynamic social worlds. Its central architectural direction is Consequence-Centered Character Architecture (C3A), connecting individual perception, memory, consequence processing, validated state transitions, and persistent character state. The project is developed incrementally through modular Python software, automated tests, and reproducible engineering experiments.",
+  "identifier": "https://doi.org/10.5281/zenodo.24604210",
+  "url": "https://github.com/HALVITA20/VITA-NPS11",
+  "codeRepository": "https://github.com/HALVITA20/VITA-NPS11",
+  "issueTracker": "https://github.com/HALVITA20/VITA-NPS11/issues",
+  "downloadUrl": "https://github.com/HALVITA20/VITA-NPS11/archive/refs/heads/main.zip",
+  "version": "0.1.1",
+  "dateCreated": "2026-11-28",
+  "dateModified": "2026-11-28",
+  "license": "https://spdx.org/licenses/GPL-3.0-only.html",
+  "programmingLanguage": [
+    "Python"
+  ],
+  "runtimePlatform": [
+    "Python 3"
+  ],
+  "applicationCategory": [
+    "Research Software",
+    "Artificial Intelligence",
+    "Game Development",
+    "Simulation"
+  ],
+  "keywords": [
+    "VITA-NPS11",
+    "HALVITA",
+    "autonomous digital characters",
+    "NPC architecture",
+    "Consequence-Centered Character Architecture",
+    "C3A",
+    "character memory",
+    "persistent consequences",
+    "character state evolution",
+    "social simulation",
+    "game AI",
+    "multi-agent systems",
+    "research software",
+    "digital character engineering"
+  ],
+  "author": {
+    "@type": "Person",
+    "name": "Хальвита Евгений Александрович",
+    "alternateName": "HALVITA",
+    "identifier": "https://orcid.org/0009-0007-5518-7801",
+    "url": "https://github.com/HALVITA20"
+  },
+  "maintainer": {
+    "@type": "Person",
+    "name": "Хальвита Евгений Александрович",
+    "alternateName": "HALVITA",
+    "identifier": "https://orcid.org/0009-0007-5518-7801"
+  },
+  "citation": "Хальвита, Е. А. (HALVITA). VITA-NPS11: Autonomous Digital Character Engineering. Version 0.1.1. Zenodo. https://doi.org/10.5281/zenodo.24604210",
+  "funding": null,
+  "developmentStatus": "Active",
+  "isAccessibleForFree": true,
+  "isPartOf": {
+    "@type": "CreativeWork",
+    "name": "HALVITA Independent Research and Engineering Projects",
+    "url": "https://github.com/HALVITA20"
+  },
+  "relatedLink": [
+    "https://github.com/HALVITA20/VITA-NPS11/blob/main/README.md",
+    "https://github.com/HALVITA20/VITA-NPS11/blob/main/llms.txt",
+    "https://github.com/HALVITA20/VITA-NPS11/blob/main/CITATION.cff",
+    "https://github.com/HALVITA20/VITA-NPS11/tree/main/src",
+    "https://github.com/HALVITA20/VITA-NPS11/tree/main/tests",
+    "https://github.com/HALVITA20/VITA-NPS11/tree/main/docs",
+    "https://github.com/HALVITA20/VITA-NPS11/tree/main/experiments",
+    "https://doi.org/10.5281/zenodo.24604210",
+    "https://orcid.org/0009-0007-5518-7801"
+  ]
+}
