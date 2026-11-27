@@ -56,6 +56,7 @@ def make_state() -> CharacterState:
 
 def make_effect(
     *,
+    effect_id: str = "effect-001",
     character_id: str = "character-a",
     state_key: str = "confidence",
     operation: EffectOperation = EffectOperation.ADD,
@@ -63,7 +64,7 @@ def make_effect(
     target_character_id: str | None = None,
 ) -> CharacterStateEffect:
     return CharacterStateEffect(
-        effect_id="effect-001",
+        effect_id=effect_id,
         consequence_id="consequence-001",
         character_id=character_id,
         state_key=state_key,
