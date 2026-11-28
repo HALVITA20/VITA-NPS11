@@ -146,7 +146,7 @@ def test_pipeline_resumes_after_effect_resolution_failure(
 
         traces = store.traces_for_character("victim")
         assert len(traces) == 1
-        assert traces[0].trace_id == "TRACE-RECOVERY-001"
+        assert traces[0].record.trace_id == "TRACE-RECOVERY-001"
 
         consequences = store.consequences_for_character("victim")
         assert len(consequences) == 1
