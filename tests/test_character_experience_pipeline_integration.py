@@ -1,4 +1,5 @@
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -112,6 +113,14 @@ def make_pipeline(store):
     )
 
 
+def assert_store_is_empty(store):
+    assert store.all_events() == ()
+    assert store.traces_for_character("victim") == ()
+    assert store.traces_for_character("other") == ()
+    assert store.consequences_for_character("victim") == ()
+    assert store.consequences_for_character("other") == ()
+
+
 def test_complete_causal_trace_survives_database_reopen_and_retry(
     tmp_path,
 ):
@@ -137,15 +146,12 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
             context_tags=perception.context_tags,
         )
 
-        # Every stage must create a new record on the first execution.
         assert first_result.event_was_new is True
         assert first_result.memory_was_new is True
         assert first_result.consequence_was_new is True
 
-        # The objective event is the root of the causal trace.
         assert first_store.get_event(event.event_id) == event
 
-        # The perception must belong to the same event and character.
         stored_traces = first_store.traces_for_character("victim")
 
         assert len(stored_traces) == 1
@@ -156,7 +162,6 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
         assert stored_trace.event_id == event.event_id
         assert stored_trace.character_id == "victim"
 
-        # The consequence must reference that exact perception and event.
         stored_consequences = (
             first_store.consequences_for_character("victim")
         )
@@ -170,7 +175,6 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
         assert stored_consequence.source_trace_id == perception.trace_id
         assert stored_consequence.character_id == perception.character_id
 
-        # The effect must preserve the consequence's provenance.
         effect = first_result.effect
 
         assert effect == make_resolver().resolve(stored_consequence)
@@ -182,7 +186,6 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
         assert effect.value == pytest.approx(-0.4)
         assert effect.created_at == stored_consequence.created_at
 
-        # The resulting state must contain the effect's actual result.
         assert first_result.state.relationship_value_for(
             "traitor",
             "trust",
@@ -199,18 +202,15 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
     finally:
         first_store.close()
 
-    # Reopen the same database using a new store instance.
     second_store = SQLiteCharacterStateStore(database_path)
 
     try:
         second_pipeline = make_pipeline(second_store)
 
-        # Restore the root event.
         restored_event = second_store.get_event(event.event_id)
 
         assert restored_event == event
 
-        # Restore the character-specific perception.
         restored_traces = second_store.traces_for_character("victim")
 
         assert len(restored_traces) == 1
@@ -220,7 +220,6 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
         assert restored_trace == perception
         assert restored_trace.event_id == restored_event.event_id
 
-        # Restore the consequence and verify both provenance links.
         restored_consequences = (
             second_store.consequences_for_character("victim")
         )
@@ -233,14 +232,12 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
         assert restored_consequence.source_event_id == restored_event.event_id
         assert restored_consequence.source_trace_id == restored_trace.trace_id
 
-        # Reconstruct the effect from the restored consequence.
         restored_effect = make_resolver().resolve(
             restored_consequence
         )
 
         assert restored_effect == first_result.effect
 
-        # Restore the state produced by applying that effect.
         restored_state = second_store.get_character_state("victim")
 
         assert restored_state == first_result.state
@@ -249,8 +246,6 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
             "trust",
         ) == pytest.approx(0.4)
 
-        # Replay the complete experience after reopening.
-        # Every existing causal record and the applied effect must be reused.
         retried_result = second_pipeline.process_experience(
             event=event,
             perception=perception,
@@ -268,7 +263,6 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
         assert retried_result.effect == restored_effect
         assert retried_result.state == restored_state
 
-        # A retry must not duplicate any causal record.
         assert len(second_store.all_events()) == 1
         assert len(second_store.traces_for_character("victim")) == 1
         assert len(second_store.consequences_for_character("victim")) == 1
@@ -283,3 +277,131 @@ def test_complete_causal_trace_survives_database_reopen_and_retry(
 
     finally:
         second_store.close()
+
+
+def test_pipeline_rejects_perception_linked_to_another_event_without_writes():
+    store = SQLiteCharacterStateStore()
+
+    try:
+        pipeline = make_pipeline(store)
+
+        invalid_perception = replace(
+            make_perception(),
+            event_id="EVT-OTHER-001",
+        )
+
+        with pytest.raises(
+            ValueError,
+            match="perception event_id must match",
+        ):
+            pipeline.process_experience(
+                event=make_event(),
+                perception=invalid_perception,
+                proposal=make_proposal(),
+                initial_state=make_initial_state(),
+                now=NOW + timedelta(minutes=5),
+                context_tags=("betrayal",),
+            )
+
+        assert_store_is_empty(store)
+
+    finally:
+        store.close()
+
+
+def test_pipeline_rejects_consequence_for_another_character_without_writes():
+    store = SQLiteCharacterStateStore()
+
+    try:
+        pipeline = make_pipeline(store)
+
+        invalid_proposal = replace(
+            make_proposal(),
+            character_id="other",
+        )
+
+        with pytest.raises(
+            ValueError,
+            match="perception and proposal must belong to the same character",
+        ):
+            pipeline.process_experience(
+                event=make_event(),
+                perception=make_perception(),
+                proposal=invalid_proposal,
+                initial_state=make_initial_state(),
+                now=NOW + timedelta(minutes=5),
+                context_tags=("betrayal",),
+            )
+
+        assert_store_is_empty(store)
+
+    finally:
+        store.close()
+
+
+def test_pipeline_rejects_consequence_linked_to_another_trace_without_writes():
+    store = SQLiteCharacterStateStore()
+
+    try:
+        pipeline = make_pipeline(store)
+
+        invalid_proposal = replace(
+            make_proposal(),
+            source_trace_id="TRACE-OTHER-001",
+        )
+
+        with pytest.raises(
+            ValueError,
+            match="proposal source_trace_id must match the perception",
+        ):
+            pipeline.process_experience(
+                event=make_event(),
+                perception=make_perception(),
+                proposal=invalid_proposal,
+                initial_state=make_initial_state(),
+                now=NOW + timedelta(minutes=5),
+                context_tags=("betrayal",),
+            )
+
+        assert_store_is_empty(store)
+
+    finally:
+        store.close()
+
+
+def test_pipeline_rejects_initial_state_for_another_character_without_writes():
+    store = SQLiteCharacterStateStore()
+
+    try:
+        pipeline = make_pipeline(store)
+
+        invalid_state = CharacterState(
+            character_id="other",
+            values={
+                "confidence": 0.7,
+                "fear": 0.2,
+            },
+            relationships={
+                "traitor": {
+                    "trust": 0.8,
+                }
+            },
+        )
+
+        with pytest.raises(
+            ValueError,
+            match="initial_state must belong to the proposal character",
+        ):
+            pipeline.process_experience(
+                event=make_event(),
+                perception=make_perception(),
+                proposal=make_proposal(),
+                initial_state=invalid_state,
+                now=NOW + timedelta(minutes=5),
+                context_tags=("betrayal",),
+            )
+
+        assert_store_is_empty(store)
+
+    finally:
+        store.close()
