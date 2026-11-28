@@ -10,6 +10,42 @@
 
 Центральное направление проекта — **Consequence-Centered Character Architecture (C3A)** — архитектура персонажей, ориентированная на последствия. Её задача — связать события мира, индивидуальное восприятие, память, интерпретацию опыта, последствия, проверяемые эффекты и устойчивые изменения состояния персонажа в единую прослеживаемую последовательность.
 
+
+# VITA-NPS11
+
+<p align="center">
+  <a href="https://github.com/HALVITA20/VITA-NPS11/actions/workflows/tests.yml"><img alt="Тесты" src="https://img.shields.io/github/actions/workflow/status/HALVITA20/VITA-NPS11/tests.yml?branch=main&label=%D1%82%D0%B5%D1%81%D1%82%D1%8B"></a>
+  <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-blue">
+  <img alt="Лицензия" src="https://img.shields.io/badge/license-GPL--3.0--only-green">
+  <img alt="Версия" src="https://img.shields.io/badge/version-0.1.1-orange">
+</p>
+
+**VITA-NPS11** — архитектура цифровых персонажей, у которых событие не исчезает после
+реплики: оно сохраняется как индивидуальное восприятие, становится следом памяти,
+превращается в последствие и оставляет проверяемый след в состоянии персонажа.
+Центральное направление проекта — **C3A (Consequence-Centered Character Architecture)** —
+прослеживаемая цепочка «событие → восприятие → память → последствие → эффект → состояние».
+
+> NPS — авторское обозначение цифрового персонажа в моделируемом мире;
+> не расшифровывается как NPC и не утверждает, что персонаж обладает сознанием.
+
+[Эксперименты](experiments/) · [Архитектура](docs/architecture/) · [DOI](https://doi.org/10.5281/zenodo.24604210) · [ORCID](https://orcid.org/0009-0007-5518-7801)
+
+## Быстрый старт
+
+```bash
+git clone https://github.com/HALVITA20/VITA-NPS11.git
+cd VITA-NPS11
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+python -m pip install -e ".[dev]"
+python -m pytest -v                                   # весь набор тестов
+python -m vita_nps11.experiments.run_exp001 --output exp001-results.json
+
+
+
+
+
 **Главный инженерный вопрос проекта:**
 
 > Как сделать так, чтобы событие, пережитое цифровым персонажем, не исчезало после отдельной реплики или вызова модели, а сохранялось в его истории, оставляло проверяемое последствие в состоянии и могло влиять на последующее поведение?
