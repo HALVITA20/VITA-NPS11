@@ -235,7 +235,6 @@ class SQLiteStore:
                     if latest is None
                     else int(latest["sequence_number"]) + 1
                 )
-
                 previous_hash = (
                     self.GENESIS_HASH
                     if latest is None
@@ -559,6 +558,9 @@ class SQLiteStore:
 
         Identical retries are idempotent. Reusing an ID with different
         content raises DuplicateConsequenceError.
+
+        A consequence cannot predate the perception trace that produced it.
+        Timestamps are compared as timezone-aware absolute instants.
         """
         if not isinstance(record, ConsequenceRecord):
             raise TypeError("record must be a ConsequenceRecord")
@@ -569,7 +571,7 @@ class SQLiteStore:
             try:
                 trace = self._connection.execute(
                     """
-                    SELECT character_id, event_id
+                    SELECT character_id, event_id, observed_at
                     FROM memory_traces
                     WHERE trace_id = ?
                     """,
@@ -585,6 +587,17 @@ class SQLiteStore:
                 ):
                     raise InvalidConsequenceError(
                         "consequence provenance does not match its source trace"
+                    )
+
+                source_observed_at = datetime.fromisoformat(
+                    trace["observed_at"]
+                )
+
+                if record.created_at < source_observed_at:
+                    raise InvalidConsequenceError(
+                        "consequence cannot predate its source perception: "
+                        f"{record.created_at.isoformat()} < "
+                        f"{source_observed_at.isoformat()}"
                     )
 
                 values = (
