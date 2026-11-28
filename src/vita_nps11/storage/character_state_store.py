@@ -1,4 +1,3 @@
-
 """SQLite persistence for immutable character states.
 
 Character states are stored as serialized snapshots keyed by character ID.
@@ -6,6 +5,9 @@ Saving an identical snapshot is idempotent.
 
 Effect application records and state snapshots can also be committed
 atomically, preventing the same effect from changing state more than once.
+
+All write operations use SQLiteStore.transaction(), allowing them to
+participate safely in a larger atomic character-experience transaction.
 """
 
 from __future__ import annotations
@@ -82,50 +84,41 @@ class SQLiteCharacterStateStore(SQLiteStore):
 
         payload = self._canonical_json(state.to_record())
 
-        with self._lock:
-            self._connection.execute("BEGIN IMMEDIATE")
-            try:
-                existing = self._connection.execute(
+        with self.transaction():
+            existing = self._connection.execute(
+                """
+                SELECT payload_json
+                FROM character_states
+                WHERE character_id = ?
+                """,
+                (state.character_id,),
+            ).fetchone()
+
+            if existing is not None:
+                if existing["payload_json"] == payload:
+                    return False
+
+                self._connection.execute(
                     """
-                    SELECT payload_json
-                    FROM character_states
+                    UPDATE character_states
+                    SET payload_json = ?
                     WHERE character_id = ?
                     """,
-                    (state.character_id,),
-                ).fetchone()
-
-                if existing is not None:
-                    if existing["payload_json"] == payload:
-                        self._connection.execute("COMMIT")
-                        return False
-
-                    self._connection.execute(
-                        """
-                        UPDATE character_states
-                        SET payload_json = ?
-                        WHERE character_id = ?
-                        """,
-                        (payload, state.character_id),
+                    (payload, state.character_id),
+                )
+            else:
+                self._connection.execute(
+                    """
+                    INSERT INTO character_states (
+                        character_id,
+                        payload_json
                     )
-                else:
-                    self._connection.execute(
-                        """
-                        INSERT INTO character_states (
-                            character_id,
-                            payload_json
-                        )
-                        VALUES (?, ?)
-                        """,
-                        (state.character_id, payload),
-                    )
+                    VALUES (?, ?)
+                    """,
+                    (state.character_id, payload),
+                )
 
-                self._connection.execute("COMMIT")
-                return True
-
-            except Exception:
-                if self._connection.in_transaction:
-                    self._connection.execute("ROLLBACK")
-                raise
+            return True
 
     def apply_effect_once(
         self,
@@ -147,6 +140,9 @@ class SQLiteCharacterStateStore(SQLiteStore):
 
         The effect's provenance must be validated by the application
         layer before this method is called.
+
+        When called inside an existing store transaction, this operation
+        uses a nested SAVEPOINT and cannot commit the outer transaction.
         """
         if not isinstance(effect, CharacterStateEffect):
             raise TypeError(
@@ -180,47 +176,25 @@ class SQLiteCharacterStateStore(SQLiteStore):
             updated_state.to_record()
         )
 
-        with self._lock:
-            self._connection.execute("BEGIN IMMEDIATE")
-            try:
-                applied = self._connection.execute(
-                    """
-                    SELECT character_id, payload_json
-                    FROM applied_character_effects
-                    WHERE effect_id = ?
-                    """,
-                    (effect.effect_id,),
-                ).fetchone()
+        with self.transaction():
+            applied = self._connection.execute(
+                """
+                SELECT character_id, payload_json
+                FROM applied_character_effects
+                WHERE effect_id = ?
+                """,
+                (effect.effect_id,),
+            ).fetchone()
 
-                if applied is not None:
-                    if (
-                        applied["character_id"] != effect.character_id
-                        or applied["payload_json"] != effect_payload
-                    ):
-                        raise DuplicateAppliedEffectError(
-                            f"effect_id {effect.effect_id!r} "
-                            "already has different applied content"
-                        )
-
-                    current = self._connection.execute(
-                        """
-                        SELECT payload_json
-                        FROM character_states
-                        WHERE character_id = ?
-                        """,
-                        (effect.character_id,),
-                    ).fetchone()
-
-                    if current is None:
-                        raise RuntimeError(
-                            "applied effect exists without a character state"
-                        )
-
-                    result = self._restore_state(
-                        current["payload_json"]
+            if applied is not None:
+                if (
+                    applied["character_id"] != effect.character_id
+                    or applied["payload_json"] != effect_payload
+                ):
+                    raise DuplicateAppliedEffectError(
+                        f"effect_id {effect.effect_id!r} "
+                        "already has different applied content"
                     )
-                    self._connection.execute("COMMIT")
-                    return result
 
                 current = self._connection.execute(
                     """
@@ -231,63 +205,75 @@ class SQLiteCharacterStateStore(SQLiteStore):
                     (effect.character_id,),
                 ).fetchone()
 
-                if current is not None:
-                    if current["payload_json"] != expected_payload:
-                        raise ConcurrentCharacterStateUpdateError(
-                            "character state changed since the "
-                            "expected snapshot was supplied"
-                        )
+                if current is None:
+                    raise RuntimeError(
+                        "applied effect exists without a character state"
+                    )
 
+                return self._restore_state(
+                    current["payload_json"]
+                )
+
+            current = self._connection.execute(
+                """
+                SELECT payload_json
+                FROM character_states
+                WHERE character_id = ?
+                """,
+                (effect.character_id,),
+            ).fetchone()
+
+            if current is not None:
+                if current["payload_json"] != expected_payload:
+                    raise ConcurrentCharacterStateUpdateError(
+                        "character state changed since the "
+                        "expected snapshot was supplied"
+                    )
+
+            self._connection.execute(
+                """
+                INSERT INTO applied_character_effects (
+                    effect_id,
+                    character_id,
+                    payload_json
+                )
+                VALUES (?, ?, ?)
+                """,
+                (
+                    effect.effect_id,
+                    effect.character_id,
+                    effect_payload,
+                ),
+            )
+
+            if current is None:
                 self._connection.execute(
                     """
-                    INSERT INTO applied_character_effects (
-                        effect_id,
+                    INSERT INTO character_states (
                         character_id,
                         payload_json
                     )
-                    VALUES (?, ?, ?)
+                    VALUES (?, ?)
                     """,
                     (
-                        effect.effect_id,
-                        effect.character_id,
-                        effect_payload,
+                        updated_state.character_id,
+                        updated_payload,
+                    ),
+                )
+            else:
+                self._connection.execute(
+                    """
+                    UPDATE character_states
+                    SET payload_json = ?
+                    WHERE character_id = ?
+                    """,
+                    (
+                        updated_payload,
+                        updated_state.character_id,
                     ),
                 )
 
-                if current is None:
-                    self._connection.execute(
-                        """
-                        INSERT INTO character_states (
-                            character_id,
-                            payload_json
-                        )
-                        VALUES (?, ?)
-                        """,
-                        (
-                            updated_state.character_id,
-                            updated_payload,
-                        ),
-                    )
-                else:
-                    self._connection.execute(
-                        """
-                        UPDATE character_states
-                        SET payload_json = ?
-                        WHERE character_id = ?
-                        """,
-                        (
-                            updated_payload,
-                            updated_state.character_id,
-                        ),
-                    )
-
-                self._connection.execute("COMMIT")
-                return updated_state
-
-            except Exception:
-                if self._connection.in_transaction:
-                    self._connection.execute("ROLLBACK")
-                raise
+            return updated_state
 
     def get_character_state(
         self,
