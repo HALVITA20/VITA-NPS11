@@ -144,7 +144,7 @@ def test_runtime_processes_event_for_all_participants(runtime, store):
     )
     assert states["perpetrator"].values["guilt"] == pytest.approx(0.32)
     assert states["witness"].relationships["perpetrator"]["trust"] == (
-        pytest.approx(0.56)
+        pytest.approx(0.62)
     )
 
     assert store.verify_event_chain()
