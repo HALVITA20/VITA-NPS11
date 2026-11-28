@@ -1,4 +1,5 @@
-[README_VITA-NPS11_REVISED.md](https://github.com/user-attachments/files/35551880/README_VITA-NPS11_REVISED.md)
+
+
 # VITA-NPS11 — архитектура цифровых персонажей, основанная на последствиях опыта
 
 [![Tests](https://github.com/HALVITA20/VITA-NPS11/actions/workflows/tests.yml/badge.svg)](https://github.com/HALVITA20/VITA-NPS11/actions/workflows/tests.yml)
@@ -6,6 +7,9 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24604210.svg)](https://doi.org/10.5281/zenodo.24604210)
 [![ORCID](https://img.shields.io/badge/ORCID-0009--0007--5518--7801-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0009-0007-5518-7801)
 [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
+
+
+<img width="1672" height="941" alt="2223" src="https://github.com/user-attachments/assets/900bc0b2-1ebf-427c-99cd-34cabacb7ba4" />
 
 **VITA-NPS11** — независимый исследовательский и инженерный проект Хальвиты Евгения Александровича (HALVITA), посвящённый архитектуре цифровых персонажей, которые сохраняют индивидуальную историю, воспринимают события с собственной перспективы, накапливают опыт и изменяют своё состояние под влиянием последствий.
 
