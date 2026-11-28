@@ -1,10 +1,13 @@
-
 """SQLite persistence for world events, memory traces, and consequences.
 
 World events are append-only and protected by a SHA-256 hash chain.
 Memory traces are stored separately and retain their event provenance.
 Consequences are persistent character-specific effects linked to the
 memory trace and world event that produced them.
+
+Transactions support nesting through SQLite SAVEPOINTs. This allows
+a complete character experience to be committed or rolled back as one
+unit while preserving atomicity of individual repository operations.
 """
 
 from __future__ import annotations
@@ -13,9 +16,11 @@ import hashlib
 import json
 import sqlite3
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Iterator
 
 from vita_nps11.domain.consequences import ConsequenceRecord
 from vita_nps11.domain.events import WorldEvent
@@ -84,7 +89,7 @@ def _event_digest(sequence: int, previous_hash: str, payload: str) -> str:
 
 
 class SQLiteStore:
-    """Single-database repository with explicit event/memory/consequence separation."""
+    """Single-database repository with nested transaction support."""
 
     GENESIS_HASH = "0" * 64
 
@@ -98,6 +103,8 @@ class SQLiteStore:
             )
 
         self._lock = threading.RLock()
+        self._transaction_depth = 0
+
         self._connection = sqlite3.connect(
             self.database_path,
             check_same_thread=False,
@@ -108,6 +115,83 @@ class SQLiteStore:
         self._connection.execute("PRAGMA journal_mode = WAL")
 
         self._create_schema()
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Run an atomic transaction, nesting safely through SAVEPOINTs.
+
+        The outermost transaction acquires a write reservation with
+        BEGIN IMMEDIATE. Nested transactions use SAVEPOINT and therefore
+        cannot commit changes belonging to their outer transaction.
+
+        The reentrant lock remains held for the complete transaction scope.
+        This prevents another thread using this store instance from
+        interleaving operations on the shared SQLite connection.
+
+        Any exception rolls back the current transaction scope. An
+        exception escaping the outermost scope rolls back every change
+        made within that outer transaction.
+        """
+        with self._lock:
+            depth = self._transaction_depth
+            savepoint = f"vita_nps11_sp_{depth}"
+
+            if depth == 0:
+                self._connection.execute("BEGIN IMMEDIATE")
+            else:
+                self._connection.execute(
+                    f"SAVEPOINT {savepoint}"
+                )
+
+            self._transaction_depth = depth + 1
+
+            try:
+                yield
+
+            except BaseException:
+                try:
+                    if depth == 0:
+                        if self._connection.in_transaction:
+                            self._connection.execute("ROLLBACK")
+                    else:
+                        self._connection.execute(
+                            f"ROLLBACK TO SAVEPOINT {savepoint}"
+                        )
+                        self._connection.execute(
+                            f"RELEASE SAVEPOINT {savepoint}"
+                        )
+                finally:
+                    self._transaction_depth = depth
+
+                raise
+
+            else:
+                try:
+                    if depth == 0:
+                        self._connection.execute("COMMIT")
+                    else:
+                        self._connection.execute(
+                            f"RELEASE SAVEPOINT {savepoint}"
+                        )
+
+                except BaseException:
+                    try:
+                        if depth == 0:
+                            if self._connection.in_transaction:
+                                self._connection.execute("ROLLBACK")
+                        else:
+                            self._connection.execute(
+                                f"ROLLBACK TO SAVEPOINT {savepoint}"
+                            )
+                            self._connection.execute(
+                                f"RELEASE SAVEPOINT {savepoint}"
+                            )
+                    finally:
+                        self._transaction_depth = depth
+
+                    raise
+
+                self._transaction_depth = depth
 
     def _create_schema(self) -> None:
         with self._lock:
@@ -184,96 +268,86 @@ class SQLiteStore:
         payload = _canonical_json(event.to_record())
         event_time = event.occurred_at_utc
 
-        with self._lock:
-            self._connection.execute("BEGIN IMMEDIATE")
+        with self.transaction():
+            existing = self._connection.execute(
+                """
+                SELECT payload_json
+                FROM world_events
+                WHERE event_id = ?
+                """,
+                (event.event_id,),
+            ).fetchone()
 
-            try:
-                existing = self._connection.execute(
-                    """
-                    SELECT payload_json
-                    FROM world_events
-                    WHERE event_id = ?
-                    """,
-                    (event.event_id,),
-                ).fetchone()
+            # Existing-event handling must precede chronology validation:
+            # a legitimate retry may refer to an older event.
+            if existing is not None:
+                if existing["payload_json"] == payload:
+                    return False
 
-                # Existing-event handling must precede chronology validation:
-                # a legitimate retry may refer to an older event.
-                if existing is not None:
-                    if existing["payload_json"] == payload:
-                        self._connection.execute("COMMIT")
-                        return False
-
-                    raise DuplicateEventError(
-                        f"event_id {event.event_id!r} already has different content"
-                    )
-
-                latest = self._connection.execute(
-                    """
-                    SELECT sequence_number, event_hash, payload_json
-                    FROM world_events
-                    ORDER BY sequence_number DESC
-                    LIMIT 1
-                    """
-                ).fetchone()
-
-                if latest is not None:
-                    latest_payload = json.loads(latest["payload_json"])
-                    latest_event_time = datetime.fromisoformat(
-                        latest_payload["occurred_at"]
-                    )
-
-                    if event_time < latest_event_time:
-                        raise EventChronologyError(
-                            "new event occurred before the latest stored event: "
-                            f"{event_time.isoformat()} < "
-                            f"{latest_event_time.isoformat()}"
-                        )
-
-                sequence = (
-                    1
-                    if latest is None
-                    else int(latest["sequence_number"]) + 1
-                )
-                previous_hash = (
-                    self.GENESIS_HASH
-                    if latest is None
-                    else latest["event_hash"]
+                raise DuplicateEventError(
+                    f"event_id {event.event_id!r} already has different content"
                 )
 
-                digest = _event_digest(
-                    sequence,
+            latest = self._connection.execute(
+                """
+                SELECT sequence_number, event_hash, payload_json
+                FROM world_events
+                ORDER BY sequence_number DESC
+                LIMIT 1
+                """
+            ).fetchone()
+
+            if latest is not None:
+                latest_payload = json.loads(latest["payload_json"])
+                latest_event_time = datetime.fromisoformat(
+                    latest_payload["occurred_at"]
+                )
+
+                if event_time < latest_event_time:
+                    raise EventChronologyError(
+                        "new event occurred before the latest stored event: "
+                        f"{event_time.isoformat()} < "
+                        f"{latest_event_time.isoformat()}"
+                    )
+
+            sequence = (
+                1
+                if latest is None
+                else int(latest["sequence_number"]) + 1
+            )
+            previous_hash = (
+                self.GENESIS_HASH
+                if latest is None
+                else latest["event_hash"]
+            )
+
+            digest = _event_digest(
+                sequence,
+                previous_hash,
+                payload,
+            )
+
+            self._connection.execute(
+                """
+                INSERT INTO world_events (
+                    sequence_number,
+                    event_id,
+                    payload_json,
                     previous_hash,
+                    event_hash
+                )
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    sequence,
+                    event.event_id,
                     payload,
-                )
+                    previous_hash,
+                    digest,
+                ),
+            )
 
-                self._connection.execute(
-                    """
-                    INSERT INTO world_events (
-                        sequence_number,
-                        event_id,
-                        payload_json,
-                        previous_hash,
-                        event_hash
-                    )
-                    VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (
-                        sequence,
-                        event.event_id,
-                        payload,
-                        previous_hash,
-                        digest,
-                    ),
-                )
-
-                self._connection.execute("COMMIT")
-                return True
-
-            except Exception:
-                if self._connection.in_transaction:
-                    self._connection.execute("ROLLBACK")
-                raise
+            return True
 
     def get_event(self, event_id: str) -> WorldEvent | None:
         with self._lock:
@@ -391,122 +465,112 @@ class SQLiteStore:
         if not 0.0 <= source_weight <= 1.0:
             raise ValueError("source_weight must be within [0, 1]")
 
-        with self._lock:
-            self._connection.execute("BEGIN IMMEDIATE")
+        with self.transaction():
+            event_row = self._connection.execute(
+                """
+                SELECT payload_json
+                FROM world_events
+                WHERE event_id = ?
+                """,
+                (record.event_id,),
+            ).fetchone()
 
-            try:
-                event_row = self._connection.execute(
-                    """
-                    SELECT payload_json
-                    FROM world_events
-                    WHERE event_id = ?
-                    """,
-                    (record.event_id,),
-                ).fetchone()
+            if event_row is None:
+                raise MissingEventError(record.event_id)
 
-                if event_row is None:
-                    raise MissingEventError(record.event_id)
+            event = WorldEvent.from_record(
+                json.loads(event_row["payload_json"])
+            )
 
-                event = WorldEvent.from_record(
-                    json.loads(event_row["payload_json"])
-                )
+            role = event.participant_role(record.character_id)
 
-                role = event.participant_role(record.character_id)
+            if record.source in (
+                PerceptionSource.DIRECT,
+                PerceptionSource.WITNESSED,
+            ):
+                if role is None:
+                    raise InvalidPerceptionError(
+                        "direct/witnessed perception requires "
+                        "recorded event participation"
+                    )
 
-                if record.source in (
-                    PerceptionSource.DIRECT,
-                    PerceptionSource.WITNESSED,
+                if (
+                    record.source is PerceptionSource.WITNESSED
+                    and role.value != "witness"
                 ):
-                    if role is None:
-                        raise InvalidPerceptionError(
-                            "direct/witnessed perception requires "
-                            "recorded event participation"
-                        )
-
-                    if (
-                        record.source is PerceptionSource.WITNESSED
-                        and role.value != "witness"
-                    ):
-                        raise InvalidPerceptionError(
-                            "witnessed perception requires the WITNESS "
-                            "participant role"
-                        )
-
-                existing = self._connection.execute(
-                    """
-                    SELECT *
-                    FROM memory_traces
-                    WHERE trace_id = ?
-                    """,
-                    (record.trace_id,),
-                ).fetchone()
-
-                if existing is not None:
-                    same = (
-                        existing["character_id"] == record.character_id
-                        and existing["event_id"] == record.event_id
-                        and existing["source"] == record.source.value
-                        and existing["summary"] == record.summary
-                        and existing["observed_at"] == record.observed_at.isoformat()
-                        and existing["salience"] == record.salience
-                        and existing["confidence"] == record.confidence
-                        and existing["context_tags_json"]
-                        == _canonical_json({"tags": record.context_tags})
-                        and existing["subject_character_id"]
-                        == record.subject_character_id
-                        and existing["role_weight"] == role_weight
-                        and existing["source_weight"] == source_weight
+                    raise InvalidPerceptionError(
+                        "witnessed perception requires the WITNESS "
+                        "participant role"
                     )
 
-                    if same:
-                        self._connection.execute("COMMIT")
-                        return False
+            existing = self._connection.execute(
+                """
+                SELECT *
+                FROM memory_traces
+                WHERE trace_id = ?
+                """,
+                (record.trace_id,),
+            ).fetchone()
 
-                    raise DuplicateTraceError(
-                        f"trace_id {record.trace_id!r} already has different content"
-                    )
-
-                self._connection.execute(
-                    """
-                    INSERT INTO memory_traces (
-                        trace_id,
-                        character_id,
-                        event_id,
-                        source,
-                        summary,
-                        observed_at,
-                        salience,
-                        confidence,
-                        context_tags_json,
-                        subject_character_id,
-                        role_weight,
-                        source_weight
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        record.trace_id,
-                        record.character_id,
-                        record.event_id,
-                        record.source.value,
-                        record.summary,
-                        record.observed_at.isoformat(),
-                        record.salience,
-                        record.confidence,
-                        _canonical_json({"tags": record.context_tags}),
-                        record.subject_character_id,
-                        role_weight,
-                        source_weight,
-                    ),
+            if existing is not None:
+                same = (
+                    existing["character_id"] == record.character_id
+                    and existing["event_id"] == record.event_id
+                    and existing["source"] == record.source.value
+                    and existing["summary"] == record.summary
+                    and existing["observed_at"] == record.observed_at.isoformat()
+                    and existing["salience"] == record.salience
+                    and existing["confidence"] == record.confidence
+                    and existing["context_tags_json"]
+                    == _canonical_json({"tags": record.context_tags})
+                    and existing["subject_character_id"]
+                    == record.subject_character_id
+                    and existing["role_weight"] == role_weight
+                    and existing["source_weight"] == source_weight
                 )
 
-                self._connection.execute("COMMIT")
-                return True
+                if same:
+                    return False
 
-            except Exception:
-                if self._connection.in_transaction:
-                    self._connection.execute("ROLLBACK")
-                raise
+                raise DuplicateTraceError(
+                    f"trace_id {record.trace_id!r} already has different content"
+                )
+
+            self._connection.execute(
+                """
+                INSERT INTO memory_traces (
+                    trace_id,
+                    character_id,
+                    event_id,
+                    source,
+                    summary,
+                    observed_at,
+                    salience,
+                    confidence,
+                    context_tags_json,
+                    subject_character_id,
+                    role_weight,
+                    source_weight
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record.trace_id,
+                    record.character_id,
+                    record.event_id,
+                    record.source.value,
+                    record.summary,
+                    record.observed_at.isoformat(),
+                    record.salience,
+                    record.confidence,
+                    _canonical_json({"tags": record.context_tags}),
+                    record.subject_character_id,
+                    role_weight,
+                    source_weight,
+                ),
+            )
+
+            return True
 
     def traces_for_character(
         self,
@@ -565,107 +629,97 @@ class SQLiteStore:
         if not isinstance(record, ConsequenceRecord):
             raise TypeError("record must be a ConsequenceRecord")
 
-        with self._lock:
-            self._connection.execute("BEGIN IMMEDIATE")
+        with self.transaction():
+            trace = self._connection.execute(
+                """
+                SELECT character_id, event_id, observed_at
+                FROM memory_traces
+                WHERE trace_id = ?
+                """,
+                (record.source_trace_id,),
+            ).fetchone()
 
-            try:
-                trace = self._connection.execute(
-                    """
-                    SELECT character_id, event_id, observed_at
-                    FROM memory_traces
-                    WHERE trace_id = ?
-                    """,
-                    (record.source_trace_id,),
-                ).fetchone()
+            if trace is None:
+                raise MissingTraceError(record.source_trace_id)
 
-                if trace is None:
-                    raise MissingTraceError(record.source_trace_id)
-
-                if (
-                    trace["character_id"] != record.character_id
-                    or trace["event_id"] != record.source_event_id
-                ):
-                    raise InvalidConsequenceError(
-                        "consequence provenance does not match its source trace"
-                    )
-
-                source_observed_at = datetime.fromisoformat(
-                    trace["observed_at"]
+            if (
+                trace["character_id"] != record.character_id
+                or trace["event_id"] != record.source_event_id
+            ):
+                raise InvalidConsequenceError(
+                    "consequence provenance does not match its source trace"
                 )
 
-                if record.created_at < source_observed_at:
-                    raise InvalidConsequenceError(
-                        "consequence cannot predate its source perception: "
-                        f"{record.created_at.isoformat()} < "
-                        f"{source_observed_at.isoformat()}"
-                    )
+            source_observed_at = datetime.fromisoformat(
+                trace["observed_at"]
+            )
 
-                values = (
-                    record.character_id,
-                    record.source_event_id,
-                    record.source_trace_id,
-                    record.consequence_type,
-                    record.description,
-                    record.created_at.isoformat(),
-                    record.strength,
-                    record.target_character_id,
+            if record.created_at < source_observed_at:
+                raise InvalidConsequenceError(
+                    "consequence cannot predate its source perception: "
+                    f"{record.created_at.isoformat()} < "
+                    f"{source_observed_at.isoformat()}"
                 )
 
-                existing = self._connection.execute(
-                    """
-                    SELECT
-                        character_id,
-                        source_event_id,
-                        source_trace_id,
-                        consequence_type,
-                        description,
-                        created_at,
-                        strength,
-                        target_character_id
-                    FROM consequences
-                    WHERE consequence_id = ?
-                    """,
-                    (record.consequence_id,),
-                ).fetchone()
+            values = (
+                record.character_id,
+                record.source_event_id,
+                record.source_trace_id,
+                record.consequence_type,
+                record.description,
+                record.created_at.isoformat(),
+                record.strength,
+                record.target_character_id,
+            )
 
-                if existing is not None:
-                    if tuple(existing) == values:
-                        self._connection.execute("COMMIT")
-                        return False
+            existing = self._connection.execute(
+                """
+                SELECT
+                    character_id,
+                    source_event_id,
+                    source_trace_id,
+                    consequence_type,
+                    description,
+                    created_at,
+                    strength,
+                    target_character_id
+                FROM consequences
+                WHERE consequence_id = ?
+                """,
+                (record.consequence_id,),
+            ).fetchone()
 
-                    raise DuplicateConsequenceError(
-                        f"consequence_id {record.consequence_id!r} "
-                        "already has different content"
-                    )
+            if existing is not None:
+                if tuple(existing) == values:
+                    return False
 
-                self._connection.execute(
-                    """
-                    INSERT INTO consequences (
-                        consequence_id,
-                        character_id,
-                        source_event_id,
-                        source_trace_id,
-                        consequence_type,
-                        description,
-                        created_at,
-                        strength,
-                        target_character_id
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        record.consequence_id,
-                        *values,
-                    ),
+                raise DuplicateConsequenceError(
+                    f"consequence_id {record.consequence_id!r} "
+                    "already has different content"
                 )
 
-                self._connection.execute("COMMIT")
-                return True
+            self._connection.execute(
+                """
+                INSERT INTO consequences (
+                    consequence_id,
+                    character_id,
+                    source_event_id,
+                    source_trace_id,
+                    consequence_type,
+                    description,
+                    created_at,
+                    strength,
+                    target_character_id
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record.consequence_id,
+                    *values,
+                ),
+            )
 
-            except Exception:
-                if self._connection.in_transaction:
-                    self._connection.execute("ROLLBACK")
-                raise
+            return True
 
     def consequences_for_character(
         self,
@@ -700,6 +754,10 @@ class SQLiteStore:
 
     def close(self) -> None:
         with self._lock:
+            if self._connection.in_transaction:
+                raise RuntimeError(
+                    "cannot close SQLiteStore while a transaction is active"
+                )
             self._connection.close()
 
     def __enter__(self) -> "SQLiteStore":
