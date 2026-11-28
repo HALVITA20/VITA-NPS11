@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from math import isfinite
 
 from vita_nps11.domain.consequences import ConsequenceRecord
 from vita_nps11.storage.sqlite_store import SQLiteStore
@@ -21,6 +22,35 @@ class UnknownSourceTraceError(KeyError):
 
 class ConsequenceRejectedError(ValueError):
     """Raised when a proposal violates consequence policy."""
+
+
+def _validate_finite_number(name: str, value: float) -> None:
+    """Reject booleans, non-numeric values and non-finite numbers."""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be numeric")
+
+    if not isfinite(value):
+        raise ValueError(f"{name} must be finite")
+
+
+def _validate_unit_interval(name: str, value: float) -> None:
+    """Validate a finite numeric value in the inclusive range [0, 1]."""
+
+    _validate_finite_number(name, value)
+
+    if not 0.0 <= value <= 1.0:
+        raise ValueError(f"{name} must be within [0, 1]")
+
+
+def _validate_aware_datetime(name: str, value: datetime) -> None:
+    """Require a valid timezone-aware datetime."""
+
+    if not isinstance(value, datetime):
+        raise TypeError(f"{name} must be a datetime")
+
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{name} must be timezone-aware")
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +81,7 @@ class ConsequenceProposal:
 
         for field_name in required_fields:
             value = getattr(self, field_name)
+
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(
                     f"{field_name} must be a non-empty string"
@@ -65,17 +96,8 @@ class ConsequenceProposal:
                     "target_character_id must be None or a non-empty string"
                 )
 
-        if (
-            self.created_at.tzinfo is None
-            or self.created_at.utcoffset() is None
-        ):
-            raise ValueError("created_at must be timezone-aware")
-
-        if not isinstance(self.strength, (int, float)):
-            raise TypeError("strength must be numeric")
-
-        if not 0.0 <= self.strength <= 1.0:
-            raise ValueError("strength must be within [0, 1]")
+        _validate_aware_datetime("created_at", self.created_at)
+        _validate_unit_interval("strength", self.strength)
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,12 +112,14 @@ class ConsequencePolicy:
     min_confidence: float = 0.50
 
     def __post_init__(self) -> None:
-        for name in ("min_salience", "min_confidence"):
-            value = getattr(self, name)
-            if not isinstance(value, (int, float)):
-                raise TypeError(f"{name} must be numeric")
-            if not 0.0 <= value <= 1.0:
-                raise ValueError(f"{name} must be within [0, 1]")
+        _validate_unit_interval(
+            "min_salience",
+            self.min_salience,
+        )
+        _validate_unit_interval(
+            "min_confidence",
+            self.min_confidence,
+        )
 
 
 class ConsequenceEngine:
@@ -112,7 +136,16 @@ class ConsequenceEngine:
         policy: ConsequencePolicy | None = None,
     ) -> None:
         self.store = store
-        self.policy = policy or ConsequencePolicy()
+
+        if policy is not None and not isinstance(
+            policy,
+            ConsequencePolicy,
+        ):
+            raise TypeError("policy must be a ConsequencePolicy or None")
+
+        self.policy = (
+            policy if policy is not None else ConsequencePolicy()
+        )
 
     def submit(self, proposal: ConsequenceProposal) -> bool:
         """Validate a proposal and persist its consequence.
