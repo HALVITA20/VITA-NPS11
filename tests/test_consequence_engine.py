@@ -1,6 +1,8 @@
 
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from math import inf, nan
 
 from vita_nps11.consequence_engine import (
     ConsequenceEngine,
@@ -45,7 +47,6 @@ class TestConsequenceEngine(unittest.TestCase):
                 ),
             ),
         )
-
         self.store.append_event(event)
 
         self.trace = PerceptionRecord(
@@ -60,7 +61,6 @@ class TestConsequenceEngine(unittest.TestCase):
             context_tags=("betrayal", "trust"),
             subject_character_id="traitor",
         )
-
         self.store.add_memory_trace(
             self.trace,
             role_weight=1.0,
@@ -109,26 +109,20 @@ class TestConsequenceEngine(unittest.TestCase):
         )
 
     def test_unknown_source_trace_is_rejected(self):
-        invalid = ConsequenceProposal(
+        invalid = replace(
+            self.proposal,
             consequence_id="CONSEQ-UNKNOWN",
-            character_id="victim",
             source_trace_id="TRACE-UNKNOWN",
-            consequence_type="relationship_change",
-            description="This consequence has no valid source.",
-            created_at=NOW + timedelta(minutes=1),
         )
 
         with self.assertRaises(UnknownSourceTraceError):
             self.engine.submit(invalid)
 
     def test_source_trace_from_another_character_is_rejected(self):
-        invalid = ConsequenceProposal(
+        invalid = replace(
+            self.proposal,
             consequence_id="CONSEQ-WRONG-CHARACTER",
             character_id="traitor",
-            source_trace_id="TRACE-BETRAYAL",
-            consequence_type="relationship_change",
-            description="Invalid character ownership.",
-            created_at=NOW + timedelta(minutes=1),
         )
 
         with self.assertRaises(UnknownSourceTraceError):
@@ -153,12 +147,9 @@ class TestConsequenceEngine(unittest.TestCase):
             strict_engine.submit(self.proposal)
 
     def test_consequence_cannot_predate_source_experience(self):
-        invalid = ConsequenceProposal(
+        invalid = replace(
+            self.proposal,
             consequence_id="CONSEQ-PAST",
-            character_id="victim",
-            source_trace_id="TRACE-BETRAYAL",
-            consequence_type="relationship_change",
-            description="This consequence predates its source.",
             created_at=NOW - timedelta(seconds=1),
         )
 
@@ -192,6 +183,184 @@ class TestConsequenceEngine(unittest.TestCase):
         )
 
         self.assertEqual(consequences, ())
+
+    # ---------------------------------------------------------
+    # CONSEQUENCE PROPOSAL NUMERIC VALIDATION
+    # ---------------------------------------------------------
+
+    def test_strength_accepts_zero_and_one(self):
+        zero = replace(self.proposal, strength=0.0)
+        one = replace(self.proposal, strength=1.0)
+
+        self.assertEqual(zero.strength, 0.0)
+        self.assertEqual(one.strength, 1.0)
+
+    def test_strength_rejects_boolean_values(self):
+        for value in (True, False):
+            with self.subTest(value=value):
+                with self.assertRaises(TypeError):
+                    replace(self.proposal, strength=value)
+
+    def test_strength_rejects_non_numeric_values(self):
+        for value in ("0.5", None, object()):
+            with self.subTest(value=value):
+                with self.assertRaises(TypeError):
+                    replace(self.proposal, strength=value)
+
+    def test_strength_rejects_non_finite_values(self):
+        for value in (nan, inf, -inf):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    replace(self.proposal, strength=value)
+
+    def test_strength_rejects_values_outside_unit_interval(self):
+        for value in (-0.001, 1.001, -1, 2):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    replace(self.proposal, strength=value)
+
+    # ---------------------------------------------------------
+    # CONSEQUENCE PROPOSAL DATETIME VALIDATION
+    # ---------------------------------------------------------
+
+    def test_created_at_must_be_datetime(self):
+        for value in ("2026-11-28T12:00:00Z", None, 123):
+            with self.subTest(value=value):
+                with self.assertRaises(TypeError):
+                    replace(self.proposal, created_at=value)
+
+    def test_created_at_must_be_timezone_aware(self):
+        naive_datetime = datetime(2026, 11, 28, 12, 0)
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "created_at must be timezone-aware",
+        ):
+            replace(
+                self.proposal,
+                created_at=naive_datetime,
+            )
+
+    def test_created_at_accepts_other_aware_timezone(self):
+        other_timezone = timezone(timedelta(hours=3))
+        aware_datetime = datetime(
+            2026,
+            11,
+            28,
+            15,
+            1,
+            tzinfo=other_timezone,
+        )
+
+        proposal = replace(
+            self.proposal,
+            created_at=aware_datetime,
+        )
+
+        self.assertEqual(
+            proposal.created_at,
+            aware_datetime,
+        )
+
+    # ---------------------------------------------------------
+    # CONSEQUENCE POLICY VALIDATION
+    # ---------------------------------------------------------
+
+    def test_policy_accepts_boundary_thresholds(self):
+        policy = ConsequencePolicy(
+            min_salience=0.0,
+            min_confidence=1.0,
+        )
+
+        self.assertEqual(policy.min_salience, 0.0)
+        self.assertEqual(policy.min_confidence, 1.0)
+
+    def test_policy_rejects_boolean_thresholds(self):
+        for field in ("min_salience", "min_confidence"):
+            for value in (True, False):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(TypeError):
+                        ConsequencePolicy(
+                            **{field: value}
+                        )
+
+    def test_policy_rejects_non_numeric_thresholds(self):
+        for field in ("min_salience", "min_confidence"):
+            for value in ("0.5", None, object()):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(TypeError):
+                        ConsequencePolicy(
+                            **{field: value}
+                        )
+
+    def test_policy_rejects_non_finite_thresholds(self):
+        for field in ("min_salience", "min_confidence"):
+            for value in (nan, inf, -inf):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(ValueError):
+                        ConsequencePolicy(
+                            **{field: value}
+                        )
+
+    def test_policy_rejects_thresholds_outside_unit_interval(self):
+        for field in ("min_salience", "min_confidence"):
+            for value in (-0.001, 1.001, -1, 2):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(ValueError):
+                        ConsequencePolicy(
+                            **{field: value}
+                        )
+
+    def test_engine_rejects_invalid_policy_type(self):
+        with self.assertRaises(TypeError):
+            ConsequenceEngine(self.store, object())
+
+    # ---------------------------------------------------------
+    # ENGINE INPUT VALIDATION
+    # ---------------------------------------------------------
+
+    def test_submit_rejects_invalid_proposal_type(self):
+        for value in (None, object(), "proposal"):
+            with self.subTest(value=value):
+                with self.assertRaises(TypeError):
+                    self.engine.submit(value)
+
+    # ---------------------------------------------------------
+    # REQUIRED FIELD VALIDATION
+    # ---------------------------------------------------------
+
+    def test_required_string_fields_reject_empty_values(self):
+        required_fields = (
+            "consequence_id",
+            "character_id",
+            "source_trace_id",
+            "consequence_type",
+            "description",
+        )
+
+        for field in required_fields:
+            for value in ("", "   ", None, 123):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(ValueError):
+                        replace(
+                            self.proposal,
+                            **{field: value},
+                        )
+
+    def test_target_character_id_must_be_none_or_non_empty_string(self):
+        valid = replace(
+            self.proposal,
+            target_character_id=None,
+        )
+        self.assertIsNone(valid.target_character_id)
+
+        for value in ("", "   ", 123, True):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    replace(
+                        self.proposal,
+                        target_character_id=value,
+                    )
 
 
 if __name__ == "__main__":
