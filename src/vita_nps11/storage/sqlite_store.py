@@ -1,3 +1,4 @@
+
 """SQLite persistence for world events, memory traces, and consequences.
 
 World events are append-only and protected by a SHA-256 hash chain.
@@ -203,6 +204,7 @@ class SQLiteStore:
                     if latest is None
                     else int(latest["sequence_number"]) + 1
                 )
+
                 previous_hash = (
                     self.GENESIS_HASH
                     if latest is None
@@ -321,6 +323,18 @@ class SQLiteStore:
         role_weight: float,
         source_weight: float,
     ) -> bool:
+        if isinstance(role_weight, bool) or not isinstance(
+            role_weight,
+            (int, float),
+        ):
+            raise TypeError("role_weight must be a real number")
+
+        if isinstance(source_weight, bool) or not isinstance(
+            source_weight,
+            (int, float),
+        ):
+            raise TypeError("source_weight must be a real number")
+
         if not 0.0 <= role_weight <= 1.0:
             raise ValueError("role_weight must be within [0, 1]")
 
@@ -346,6 +360,7 @@ class SQLiteStore:
                 event = WorldEvent.from_record(
                     json.loads(event_row["payload_json"])
                 )
+
                 role = event.participant_role(record.character_id)
 
                 if record.source in (
