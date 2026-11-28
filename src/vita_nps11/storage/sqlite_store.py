@@ -1,3 +1,4 @@
+
 """SQLite persistence for world events, memory traces, and consequences.
 
 World events are append-only and protected by a SHA-256 hash chain.
@@ -234,6 +235,7 @@ class SQLiteStore:
                     if latest is None
                     else int(latest["sequence_number"]) + 1
                 )
+
                 previous_hash = (
                     self.GENESIS_HASH
                     if latest is None
@@ -664,7 +666,8 @@ class SQLiteStore:
                 FROM consequences
                 WHERE character_id = ?
                 ORDER BY created_at, consequence_id
-                """
+                """,
+                (character_id,),
             ).fetchall()
 
         return tuple(
