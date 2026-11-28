@@ -1,3 +1,4 @@
+
 """Character-specific observations of objective world events."""
 
 from __future__ import annotations
@@ -5,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from math import isfinite
 
 
 class PerceptionSource(str, Enum):
@@ -40,16 +42,32 @@ class PerceptionRecord:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be a non-empty string")
 
+        if not isinstance(self.observed_at, datetime):
+            raise TypeError("observed_at must be a datetime")
+
         if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
             raise ValueError("observed_at must be timezone-aware")
 
         for name in ("salience", "confidence"):
             value = getattr(self, name)
+
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"{name} must be numeric")
+
+            if not isfinite(value):
+                raise ValueError(f"{name} must be finite")
+
             if not 0.0 <= value <= 1.0:
                 raise ValueError(f"{name} must be within [0, 1]")
 
         if not isinstance(self.source, PerceptionSource):
             raise TypeError("source must be a PerceptionSource")
 
-        normalized = tuple(sorted({tag.strip().casefold() for tag in self.context_tags if tag.strip()}))
+        normalized = tuple(
+            sorted({
+                tag.strip().casefold()
+                for tag in self.context_tags
+                if tag.strip()
+            })
+        )
         object.__setattr__(self, "context_tags", normalized)
