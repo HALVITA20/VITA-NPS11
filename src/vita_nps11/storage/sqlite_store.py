@@ -1,4 +1,3 @@
-
 """SQLite persistence for world events, memory traces, and consequences.
 
 World events are append-only and protected by a SHA-256 hash chain.
@@ -24,6 +23,10 @@ from vita_nps11.domain.perception import PerceptionRecord, PerceptionSource
 
 class DuplicateEventError(ValueError):
     pass
+
+
+class EventChronologyError(ValueError):
+    """Raised when a new event predates the latest stored world event."""
 
 
 class DuplicateTraceError(ValueError):
@@ -165,8 +168,20 @@ class SQLiteStore:
             )
 
     def append_event(self, event: WorldEvent) -> bool:
-        """Append an event. Identical retries are idempotent; conflicting IDs fail."""
+        """Append an event while preserving chronological and hash-chain order.
+
+        Identical retries are idempotent, including retries of older events.
+        Conflicting event IDs fail. A previously unseen event cannot predate
+        the latest event in the world-event ledger.
+
+        Events with equal timestamps are accepted. Their sequence numbers
+        provide a deterministic insertion-order tie-breaker.
+        """
+        if not isinstance(event, WorldEvent):
+            raise TypeError("event must be a WorldEvent")
+
         payload = _canonical_json(event.to_record())
+        event_time = event.occurred_at_utc
 
         with self._lock:
             self._connection.execute("BEGIN IMMEDIATE")
@@ -181,6 +196,8 @@ class SQLiteStore:
                     (event.event_id,),
                 ).fetchone()
 
+                # Existing-event handling must precede chronology validation:
+                # a legitimate retry may refer to an older event.
                 if existing is not None:
                     if existing["payload_json"] == payload:
                         self._connection.execute("COMMIT")
@@ -192,19 +209,31 @@ class SQLiteStore:
 
                 latest = self._connection.execute(
                     """
-                    SELECT sequence_number, event_hash
+                    SELECT sequence_number, event_hash, payload_json
                     FROM world_events
                     ORDER BY sequence_number DESC
                     LIMIT 1
                     """
                 ).fetchone()
 
+                if latest is not None:
+                    latest_payload = json.loads(latest["payload_json"])
+                    latest_event_time = datetime.fromisoformat(
+                        latest_payload["occurred_at"]
+                    )
+
+                    if event_time < latest_event_time:
+                        raise EventChronologyError(
+                            "new event occurred before the latest stored event: "
+                            f"{event_time.isoformat()} < "
+                            f"{latest_event_time.isoformat()}"
+                        )
+
                 sequence = (
                     1
                     if latest is None
                     else int(latest["sequence_number"]) + 1
                 )
-
                 previous_hash = (
                     self.GENESIS_HASH
                     if latest is None
@@ -314,6 +343,26 @@ class SQLiteStore:
 
             expected_previous = stored.event_hash
             expected_sequence += 1
+
+        return True
+
+    def verify_event_chronology(self) -> bool:
+        """Return whether stored events are nondecreasing by occurred_at.
+
+        Equal timestamps are valid. Sequence order breaks ties.
+        This check is separate from hash-chain verification because
+        chronological validity and cryptographic integrity are distinct
+        ledger properties.
+        """
+        previous_time = None
+
+        for stored in self.all_events():
+            current_time = stored.event.occurred_at_utc
+
+            if previous_time is not None and current_time < previous_time:
+                return False
+
+            previous_time = current_time
 
         return True
 
@@ -615,8 +664,7 @@ class SQLiteStore:
                 FROM consequences
                 WHERE character_id = ?
                 ORDER BY created_at, consequence_id
-                """,
-                (character_id,),
+                """
             ).fetchall()
 
         return tuple(
