@@ -157,6 +157,135 @@ class EventInterpretationPolicy:
         return tuple(sorted({key[0] for key in self._rules}))
 
 
+def _betrayal_rules() -> tuple[EventInterpretationRule, ...]:
+    """Return the prototype rules for betrayal events."""
+
+    return (
+        EventInterpretationRule(
+            event_type="betrayal",
+            role=ParticipantRole.VICTIM,
+            perception_source=PerceptionSource.DIRECT,
+            perception_summary=(
+                "You were directly involved in an event "
+                "classified as a betrayal."
+            ),
+            consequence_type="betrayal_trust_breach",
+            consequence_description=(
+                "The character experienced a direct breach of trust "
+                "involving the identified perpetrator."
+            ),
+            strength=0.8,
+            salience=0.95,
+            confidence=0.95,
+            context_tags=("betrayal", "trust", "personal"),
+            target_role=ParticipantRole.PERPETRATOR,
+        ),
+        EventInterpretationRule(
+            event_type="betrayal",
+            role=ParticipantRole.PERPETRATOR,
+            perception_source=PerceptionSource.DIRECT,
+            perception_summary=(
+                "You were directly involved in an action "
+                "classified as a betrayal."
+            ),
+            consequence_type="betrayal_responsibility",
+            consequence_description=(
+                "The character is recorded as the perpetrator "
+                "of the betrayal event."
+            ),
+            strength=0.8,
+            salience=0.8,
+            confidence=1.0,
+            context_tags=("betrayal", "responsibility"),
+        ),
+        EventInterpretationRule(
+            event_type="betrayal",
+            role=ParticipantRole.WITNESS,
+            perception_source=PerceptionSource.WITNESSED,
+            perception_summary=(
+                "You witnessed an interaction classified "
+                "as a betrayal involving other participants."
+            ),
+            consequence_type="betrayal_witnessed",
+            consequence_description=(
+                "The character witnessed a betrayal involving "
+                "the identified perpetrator."
+            ),
+            strength=0.6,
+            salience=0.7,
+            confidence=0.85,
+            context_tags=("betrayal", "witness", "social"),
+            target_role=ParticipantRole.PERPETRATOR,
+        ),
+    )
+
+
+def _accepted_apology_rules() -> tuple[EventInterpretationRule, ...]:
+    """Return prototype rules for an explicitly accepted apology.
+
+    These rules model a declared event outcome. They do not infer
+    forgiveness or emotional change from free-form event descriptions.
+    """
+
+    return (
+        EventInterpretationRule(
+            event_type="apology_accepted",
+            role=ParticipantRole.VICTIM,
+            perception_source=PerceptionSource.DIRECT,
+            perception_summary=(
+                "You accepted an apology from the identified perpetrator."
+            ),
+            consequence_type="accepted_apology_trust_repair",
+            consequence_description=(
+                "The character accepted an apology from the identified "
+                "perpetrator, producing a configured trust adjustment."
+            ),
+            strength=0.5,
+            salience=0.8,
+            confidence=1.0,
+            context_tags=("apology", "acceptance", "trust"),
+            target_role=ParticipantRole.PERPETRATOR,
+        ),
+        EventInterpretationRule(
+            event_type="apology_accepted",
+            role=ParticipantRole.PERPETRATOR,
+            perception_source=PerceptionSource.DIRECT,
+            perception_summary=(
+                "Your apology was accepted by the identified victim."
+            ),
+            consequence_type="accepted_apology_responsibility_reduction",
+            consequence_description=(
+                "The character's accepted apology produces a configured "
+                "adjustment to recorded guilt."
+            ),
+            strength=0.5,
+            salience=0.8,
+            confidence=1.0,
+            context_tags=("apology", "acceptance", "responsibility"),
+            target_role=ParticipantRole.VICTIM,
+        ),
+        EventInterpretationRule(
+            event_type="apology_accepted",
+            role=ParticipantRole.WITNESS,
+            perception_source=PerceptionSource.WITNESSED,
+            perception_summary=(
+                "You witnessed an apology being accepted "
+                "between the other participants."
+            ),
+            consequence_type="accepted_apology_witnessed",
+            consequence_description=(
+                "The character witnessed an accepted apology involving "
+                "the identified perpetrator."
+            ),
+            strength=0.5,
+            salience=0.65,
+            confidence=0.9,
+            context_tags=("apology", "acceptance", "witness"),
+            target_role=ParticipantRole.PERPETRATOR,
+        ),
+    )
+
+
 def create_betrayal_policy() -> EventInterpretationPolicy:
     """Create the initial deterministic betrayal interpretation policy.
 
@@ -164,63 +293,19 @@ def create_betrayal_policy() -> EventInterpretationPolicy:
     psychological assumptions.
     """
 
+    return EventInterpretationPolicy(rules=_betrayal_rules())
+
+
+def create_social_event_policy() -> EventInterpretationPolicy:
+    """Create a policy covering betrayal and accepted-apology events.
+
+    The rules are explicit prototype configurations. They do not
+    represent universal psychological laws.
+    """
+
     return EventInterpretationPolicy(
         rules=(
-            EventInterpretationRule(
-                event_type="betrayal",
-                role=ParticipantRole.VICTIM,
-                perception_source=PerceptionSource.DIRECT,
-                perception_summary=(
-                    "You were directly involved in an event "
-                    "classified as a betrayal."
-                ),
-                consequence_type="betrayal_trust_breach",
-                consequence_description=(
-                    "The character experienced a direct breach of trust "
-                    "involving the identified perpetrator."
-                ),
-                strength=0.8,
-                salience=0.95,
-                confidence=0.95,
-                context_tags=("betrayal", "trust", "personal"),
-                target_role=ParticipantRole.PERPETRATOR,
-            ),
-            EventInterpretationRule(
-                event_type="betrayal",
-                role=ParticipantRole.PERPETRATOR,
-                perception_source=PerceptionSource.DIRECT,
-                perception_summary=(
-                    "You were directly involved in an action "
-                    "classified as a betrayal."
-                ),
-                consequence_type="betrayal_responsibility",
-                consequence_description=(
-                    "The character is recorded as the perpetrator "
-                    "of the betrayal event."
-                ),
-                strength=0.8,
-                salience=0.8,
-                confidence=1.0,
-                context_tags=("betrayal", "responsibility"),
-            ),
-            EventInterpretationRule(
-                event_type="betrayal",
-                role=ParticipantRole.WITNESS,
-                perception_source=PerceptionSource.WITNESSED,
-                perception_summary=(
-                    "You witnessed an interaction classified "
-                    "as a betrayal involving other participants."
-                ),
-                consequence_type="betrayal_witnessed",
-                consequence_description=(
-                    "The character witnessed a betrayal involving "
-                    "the identified perpetrator."
-                ),
-                strength=0.6,
-                salience=0.7,
-                confidence=0.85,
-                context_tags=("betrayal", "witness", "social"),
-                target_role=ParticipantRole.PERPETRATOR,
-            ),
+            *_betrayal_rules(),
+            *_accepted_apology_rules(),
         )
     )
