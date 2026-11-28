@@ -1,5 +1,5 @@
 
-# VITA-NPS11
+# "VITA-NPS11"
 ## Архитектура цифровых персонажей, ориентированная на последствия опыта
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/HALVITA20/VITA-NPS11/tests.yml?label=Tests&logo=github)](https://github.com/HALVITA20/VITA-NPS11/actions/workflows/tests.yml)
