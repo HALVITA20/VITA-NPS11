@@ -2,7 +2,6 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
 from vita_nps11.character_experience_pipeline import (
     CharacterExperiencePipeline,
 )
@@ -25,7 +24,6 @@ from vita_nps11.domain.perception import (
 from vita_nps11.storage.character_state_store import (
     SQLiteCharacterStateStore,
 )
-
 
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
 
@@ -134,37 +132,26 @@ def test_pipeline_resumes_after_effect_resolution_failure(
             "recall_limit": 10,
         }
 
-        # First attempt: event, memory, and consequence are persisted.
-        # Effect resolution then fails.
+        # First attempt: effect resolution fails.
+        # The entire experience transaction must be rolled back.
         with pytest.raises(
             RuntimeError,
             match="simulated temporary resolver failure",
         ):
             pipeline.process_experience(**arguments)
 
-        assert store.get_event("EVT-RECOVERY-001") is not None
-
-        traces = store.traces_for_character("victim")
-        assert len(traces) == 1
-        assert traces[0].record.trace_id == "TRACE-RECOVERY-001"
-
-        consequences = store.consequences_for_character("victim")
-        assert len(consequences) == 1
-        assert (
-            consequences[0].consequence_id
-            == "CONSEQ-RECOVERY-001"
-        )
-
-        # No state transition should have been committed yet.
+        assert store.get_event("EVT-RECOVERY-001") is None
+        assert store.traces_for_character("victim") == ()
+        assert store.consequences_for_character("victim") == ()
         assert store.get_character_state("victim") is None
 
-        # Second attempt: the same experience is submitted again.
-        # Previously persisted stages must not create duplicates.
+        # Second attempt: the same experience is processed from scratch.
+        # All stages must now be newly committed.
         result = pipeline.process_experience(**arguments)
 
-        assert result.event_was_new is False
-        assert result.memory_was_new is False
-        assert result.consequence_was_new is False
+        assert result.event_was_new is True
+        assert result.memory_was_new is True
+        assert result.consequence_was_new is True
 
         assert result.effect.effect_id == (
             "CONSEQ-RECOVERY-001:trust"
@@ -178,10 +165,17 @@ def test_pipeline_resumes_after_effect_resolution_failure(
         assert store.get_character_state("victim") == result.state
 
         assert len(store.all_events()) == 1
-        assert len(store.traces_for_character("victim")) == 1
-        assert len(store.consequences_for_character("victim")) == 1
+
+        traces = store.traces_for_character("victim")
+        assert len(traces) == 1
+        assert traces[0].record == make_perception()
+
+        consequences = store.consequences_for_character("victim")
+        assert len(consequences) == 1
+        assert consequences[0] == result.consequence
 
         assert store.verify_event_chain() is True
+        assert store.verify_event_chronology() is True
 
     finally:
         store.close()
