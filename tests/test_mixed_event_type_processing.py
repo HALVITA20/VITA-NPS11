@@ -113,15 +113,7 @@ def make_initial_state(character_id):
     )
 
 
-@pytest.fixture
-def store():
-    database = SQLiteCharacterStateStore()
-    yield database
-    database.close()
-
-
-@pytest.fixture
-def runtime(store):
+def make_runtime(store):
     pipeline = CharacterExperiencePipeline(
         store=store,
         effect_resolver=make_resolver(),
@@ -133,6 +125,18 @@ def runtime(store):
         policy=create_social_event_policy(),
         initial_state_factory=make_initial_state,
     )
+
+
+@pytest.fixture
+def store():
+    database = SQLiteCharacterStateStore()
+    yield database
+    database.close()
+
+
+@pytest.fixture
+def runtime(store):
+    return make_runtime(store)
 
 
 def process_event(runtime, event):
@@ -245,7 +249,6 @@ def test_replaying_first_event_does_not_cancel_later_event_effects(
 
     process_event(runtime, first_event)
     second_result = process_event(runtime, second_event)
-
     expected_states = second_result.states
 
     assert_mixed_event_state(expected_states)
@@ -261,3 +264,64 @@ def test_replaying_first_event_does_not_cancel_later_event_effects(
         )
 
     assert_two_events_persisted(store)
+
+
+def test_mixed_event_sequence_and_replay_survive_database_reopen(
+    tmp_path,
+):
+    database_path = tmp_path / "mixed_event_recovery.db"
+    first_event, second_event = make_event_sequence()
+
+    first_store = SQLiteCharacterStateStore(database_path)
+
+    try:
+        first_runtime = make_runtime(first_store)
+
+        process_event(first_runtime, first_event)
+        second_result = process_event(first_runtime, second_event)
+
+        expected_states = second_result.states
+
+        assert_mixed_event_state(expected_states)
+        assert_two_events_persisted(first_store)
+
+    finally:
+        first_store.close()
+
+    second_store = SQLiteCharacterStateStore(database_path)
+
+    try:
+        restored_runtime = make_runtime(second_store)
+
+        assert_two_events_persisted(second_store)
+
+        for character_id in ("victim", "perpetrator", "witness"):
+            assert second_store.get_character_state(character_id) == (
+                expected_states[character_id]
+            )
+
+        # Retry the later event first, then the earlier event.
+        # Neither retry may apply an effect twice or revert state.
+        replayed_second = process_event(
+            restored_runtime,
+            second_event,
+        )
+
+        replayed_first = process_event(
+            restored_runtime,
+            first_event,
+        )
+
+        assert replayed_second.states == expected_states
+        assert replayed_first.states == expected_states
+        assert_mixed_event_state(replayed_first.states)
+
+        assert_two_events_persisted(second_store)
+
+        for character_id in ("victim", "perpetrator", "witness"):
+            assert second_store.get_character_state(character_id) == (
+                expected_states[character_id]
+            )
+
+    finally:
+        second_store.close()
