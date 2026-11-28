@@ -1,3 +1,4 @@
+
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -40,7 +41,6 @@ class EventChronologyTests(unittest.TestCase):
 
             self.assertTrue(store.append_event(first))
             self.assertTrue(store.append_event(second))
-
             self.assertEqual(len(store.all_events()), 2)
             self.assertTrue(store.verify_event_chronology())
             self.assertTrue(store.verify_event_chain())
@@ -65,6 +65,50 @@ class EventChronologyTests(unittest.TestCase):
             self.assertEqual(
                 [item.sequence_number for item in events],
                 [1, 2],
+            )
+            self.assertTrue(store.verify_event_chronology())
+            self.assertTrue(store.verify_event_chain())
+
+    def test_timezone_offsets_are_compared_as_absolute_instants(self):
+        offset = timezone(timedelta(hours=2))
+
+        first = self.make_event(
+            "EVT-001",
+            self.BASE_TIME,
+        )
+        same_instant_different_offset = self.make_event(
+            "EVT-002",
+            datetime(2026, 11, 28, 14, 0, tzinfo=offset),
+        )
+        earlier_instant_different_offset = self.make_event(
+            "EVT-003",
+            datetime(2026, 11, 28, 13, 59, tzinfo=offset),
+        )
+
+        with SQLiteStore() as store:
+            self.assertTrue(store.append_event(first))
+
+            # 14:00 UTC+2 is the same instant as 12:00 UTC.
+            self.assertTrue(
+                store.append_event(same_instant_different_offset)
+            )
+
+            # 13:59 UTC+2 is 11:59 UTC and must be rejected.
+            with self.assertRaises(EventChronologyError):
+                store.append_event(earlier_instant_different_offset)
+
+            events = store.all_events()
+
+            self.assertEqual(len(events), 2)
+            self.assertEqual(
+                [
+                    item.event.occurred_at_utc
+                    for item in events
+                ],
+                [
+                    self.BASE_TIME,
+                    self.BASE_TIME,
+                ],
             )
             self.assertTrue(store.verify_event_chronology())
             self.assertTrue(store.verify_event_chain())
@@ -122,7 +166,6 @@ class EventChronologyTests(unittest.TestCase):
 
             store.append_event(first)
             store.append_event(second)
-
             self.assertFalse(store.append_event(first))
             self.assertEqual(len(store.all_events()), 2)
             self.assertTrue(store.verify_event_chronology())
@@ -185,7 +228,6 @@ class EventChronologyTests(unittest.TestCase):
                     reopened.append_event(late)
 
                 self.assertTrue(reopened.append_event(third))
-
                 self.assertEqual(
                     [
                         item.event.event_id
