@@ -262,7 +262,6 @@ def _accepted_apology_rules() -> tuple[EventInterpretationRule, ...]:
             salience=0.8,
             confidence=1.0,
             context_tags=("apology", "acceptance", "responsibility"),
-            target_role=ParticipantRole.VICTIM,
         ),
         EventInterpretationRule(
             event_type="apology_accepted",
