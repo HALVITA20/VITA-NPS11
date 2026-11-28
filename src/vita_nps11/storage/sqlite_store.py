@@ -1,3 +1,4 @@
+
 """SQLite persistence for world events, memory traces, and consequences.
 
 World events are append-only and protected by a SHA-256 hash chain.
@@ -104,6 +105,7 @@ class SQLiteStore:
 
         self._lock = threading.RLock()
         self._transaction_depth = 0
+        self._closed = False
 
         self._connection = sqlite3.connect(
             self.database_path,
@@ -754,11 +756,16 @@ class SQLiteStore:
 
     def close(self) -> None:
         with self._lock:
+            if self._closed:
+                return
+
             if self._connection.in_transaction:
                 raise RuntimeError(
                     "cannot close SQLiteStore while a transaction is active"
                 )
+
             self._connection.close()
+            self._closed = True
 
     def __enter__(self) -> "SQLiteStore":
         return self
