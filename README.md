@@ -4,45 +4,14 @@
 [![Тесты](https://img.shields.io/github/actions/workflow/status/HALVITA20/VITA-NPS11/tests.yml?label=Tests&logo=github)](https://github.com/HALVITA20/VITA-NPS11/actions) [![EXP-001](https://img.shields.io/badge/EXP--001-Research%20Experiment-blueviolet)](https://github.com/HALVITA20/VITA-NPS11/tree/main/experiments) [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24604210-blue)](https://doi.org/10.5281/zenodo.24604210) [![ORCID](https://img.shields.io/badge/ORCID-0009--0007--5518--7801-green)](https://orcid.org/0009-0007-5518-7801) [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](https://github.com/HALVITA20/VITA-NPS11/blob/main/LICENSE)
 
 [**Тесты и CI**](https://github.com/HALVITA20/VITA-NPS11/actions) · [**Эксперименты**](https://github.com/HALVITA20/VITA-NPS11/tree/main/experiments) · [**Архитектура**](https://github.com/HALVITA20/VITA-NPS11/tree/main/docs/architecture) · [**DOI**](https://doi.org/10.5281/zenodo.24604210) · [**ORCID**](https://orcid.org/0009-0007-5518-7801) · [**Лицензия GPL-3.0-only**](https://github.com/HALVITA20/VITA-NPS11/blob/main/LICENSE)
+
 ---
 
 **VITA-NPS11** — независимый исследовательский и инженерный проект Хальвиты Евгения Александровича (HALVITA), посвящённый архитектуре цифровых персонажей, которые сохраняют индивидуальную историю, воспринимают события с учётом собственных ролей и перспектив, накапливают опыт и изменяют своё состояние под воздействием последствий.
 
 Центральное направление проекта — **Consequence-Centered Character Architecture (C3A)** — архитектура персонажей, ориентированная на последствия. Её задача — связать события мира, индивидуальное восприятие, память, интерпретацию опыта, последствия, проверяемые эффекты и устойчивые изменения состояния персонажа в единую прослеживаемую последовательность.
 
-
-# VITA-NPS11
-
-<p align="center">
-  <a href="https://github.com/HALVITA20/VITA-NPS11/actions/workflows/tests.yml"><img alt="Тесты" src="https://img.shields.io/github/actions/workflow/status/HALVITA20/VITA-NPS11/tests.yml?branch=main&label=%D1%82%D0%B5%D1%81%D1%82%D1%8B"></a>
-  <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-blue">
-  <img alt="Лицензия" src="https://img.shields.io/badge/license-GPL--3.0--only-green">
-  <img alt="Версия" src="https://img.shields.io/badge/version-0.1.1-orange">
-</p>
-
-**VITA-NPS11** — архитектура цифровых персонажей, у которых событие не исчезает после
-реплики: оно сохраняется как индивидуальное восприятие, становится следом памяти,
-превращается в последствие и оставляет проверяемый след в состоянии персонажа.
-Центральное направление проекта — **C3A (Consequence-Centered Character Architecture)** —
-прослеживаемая цепочка «событие → восприятие → память → последствие → эффект → состояние».
-
-> NPS — авторское обозначение цифрового персонажа в моделируемом мире;
-> не расшифровывается как NPC и не утверждает, что персонаж обладает сознанием.
-
-[Эксперименты](experiments/) · [Архитектура](docs/architecture/) · [DOI](https://doi.org/10.5281/zenodo.24604210) · [ORCID](https://orcid.org/0009-0007-5518-7801)
-
-## Быстрый старт
-
-```bash
-git clone https://github.com/HALVITA20/VITA-NPS11.git
-cd VITA-NPS11
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-python -m pip install -e ".[dev]"
-python -m pytest -v                                   # весь набор тестов
-python -m vita_nps11.experiments.run_exp001 --output exp001-results.json
-
-
+<img width="1672" height="941" alt="2223" src="https://github.com/user-attachments/assets/11ff1faf-0a1d-4f07-b4e4-eb8f76650584" />
 
 
 
