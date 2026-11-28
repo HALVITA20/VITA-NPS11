@@ -1,4 +1,4 @@
-[Uploading README_VITA-NPS11_полная_редакция.md…]()
+
 # VITA-NPS11
 ## Архитектура цифровых персонажей, ориентированная на последствия опыта
 
@@ -18,6 +18,11 @@
 **ORCID:** [0009-0007-5518-7801](https://orcid.org/0009-0007-5518-7801)  
 **Инженерный контрольный коммит:** [`1ce6e2c`](https://github.com/HALVITA20/VITA-NPS11/commit/1ce6e2c)  
 **Дата этой редакции:** 29 ноября 2026 года
+
+---
+
+<img width="1672" height="941" alt="2223" src="https://github.com/user-attachments/assets/10b31eb6-faf7-40ff-b157-dff07f4cff34" />
+
 
 ---
 
