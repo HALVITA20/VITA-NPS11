@@ -52,6 +52,24 @@ def _validate_weights(
         _validate_unit_interval(f"{name}[{key}]", value)
 
 
+def _normalize_tags(name: str, tags: tuple[str, ...]) -> tuple[str, ...]:
+    if not isinstance(tags, tuple):
+        raise TypeError(f"{name} must be a tuple")
+
+    normalized: set[str] = set()
+
+    for tag in tags:
+        if not isinstance(tag, str):
+            raise TypeError(f"each item in {name} must be a string")
+
+        cleaned = tag.strip().casefold()
+
+        if cleaned:
+            normalized.add(cleaned)
+
+    return tuple(sorted(normalized))
+
+
 @dataclass(frozen=True, slots=True)
 class MemoryPolicy:
     """Prototype coefficients; they are configurable hypotheses, not facts."""
@@ -136,6 +154,24 @@ def score_memory(
     query_tags: tuple[str, ...],
     policy: MemoryPolicy,
 ) -> ScoreBreakdown:
+    """Calculate a validated, inspectable memory relevance score.
+
+    All numeric scoring inputs must be finite values within [0, 1].
+    Tag collections must be tuples containing strings.
+    Both tag collections are normalized before contextual comparison.
+    """
+
+    if not isinstance(policy, MemoryPolicy):
+        raise TypeError("policy must be a MemoryPolicy")
+
+    for name, value in (
+        ("salience", salience),
+        ("confidence", confidence),
+        ("role_weight", role_weight),
+        ("source_weight", source_weight),
+    ):
+        _validate_unit_interval(name, value)
+
     if not isinstance(now, datetime):
         raise TypeError("now must be a datetime")
 
@@ -145,22 +181,39 @@ def score_memory(
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
 
-    if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+    if (
+        observed_at.tzinfo is None
+        or observed_at.utcoffset() is None
+    ):
         raise ValueError("observed_at must be timezone-aware")
+
+    normalized_memory_tags = _normalize_tags(
+        "memory_tags",
+        memory_tags,
+    )
+    normalized_query_tags = _normalize_tags(
+        "query_tags",
+        query_tags,
+    )
 
     if now < observed_at:
         age_days = 0.0
     else:
-        age_days = (now - observed_at).total_seconds() / 86400.0
+        age_days = (
+            now - observed_at
+        ).total_seconds() / 86400.0
 
-    # Half-life decay: after `half_life_days`, temporal contribution is 0.5.
+    # Half-life decay: after `half_life_days`,
+    # the temporal contribution is 0.5.
     decay = math.exp(
         -math.log(2.0) * age_days / policy.half_life_days
     )
 
-    if not query_tags or not memory_tags:
+    if not normalized_query_tags or not normalized_memory_tags:
         context_factor = policy.context_unspecified_factor
-    elif set(query_tags).intersection(memory_tags):
+    elif set(normalized_query_tags).intersection(
+        normalized_memory_tags
+    ):
         context_factor = policy.context_match_factor
     else:
         context_factor = policy.context_mismatch_factor
