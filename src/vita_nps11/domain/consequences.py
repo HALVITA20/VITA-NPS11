@@ -1,3 +1,4 @@
+
 """Persistent consequences of character-specific experiences.
 
 A ConsequenceRecord describes an effect that an experience had
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from math import isfinite
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,7 +22,6 @@ class ConsequenceRecord:
 
     consequence_type: str
     description: str
-
     created_at: datetime
     strength: float = 1.0
 
@@ -38,7 +39,6 @@ class ConsequenceRecord:
 
         for field_name in required_fields:
             value = getattr(self, field_name)
-
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(
                     f"{field_name} must be a non-empty string"
@@ -53,14 +53,22 @@ class ConsequenceRecord:
                     "target_character_id must be None or a non-empty string"
                 )
 
+        if not isinstance(self.created_at, datetime):
+            raise TypeError("created_at must be a datetime")
+
         if (
             self.created_at.tzinfo is None
             or self.created_at.utcoffset() is None
         ):
             raise ValueError("created_at must be timezone-aware")
 
-        if not isinstance(self.strength, (int, float)):
+        if isinstance(self.strength, bool) or not isinstance(
+            self.strength, (int, float)
+        ):
             raise TypeError("strength must be numeric")
+
+        if not isfinite(self.strength):
+            raise ValueError("strength must be finite")
 
         if not 0.0 <= self.strength <= 1.0:
             raise ValueError("strength must be within [0, 1]")
