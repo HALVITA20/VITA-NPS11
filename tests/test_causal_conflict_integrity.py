@@ -3,7 +3,6 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
 from vita_nps11.character_experience_pipeline import (
     CharacterExperiencePipeline,
 )
@@ -163,7 +162,6 @@ def test_event_id_conflict_does_not_modify_existing_history():
 
         assert len(store.all_events()) == 1
         assert_baseline_is_intact(store, baseline_result)
-
         assert store.verify_event_chain() is True
         assert store.verify_event_chronology() is True
 
@@ -171,7 +169,7 @@ def test_event_id_conflict_does_not_modify_existing_history():
         store.close()
 
 
-def test_trace_id_conflict_reveals_event_persisted_before_failure():
+def test_trace_id_conflict_rolls_back_the_entire_experience():
     store = SQLiteCharacterStateStore()
 
     try:
@@ -208,26 +206,13 @@ def test_trace_id_conflict_reveals_event_persisted_before_failure():
                 context_tags=("betrayal",),
             )
 
-        # The event was committed before memory-trace insertion failed.
+        # The failed experience must leave no partial event behind.
         events = store.all_events()
-        assert len(events) == 2
+        assert len(events) == 1
         assert events[0].event == make_event()
-        assert events[1].event == second_event
 
-        # The conflicting trace must not replace the original trace.
-        traces = store.traces_for_character("victim")
-        assert len(traces) == 1
-        assert traces[0].record == make_perception()
-
-        # No consequence or state transition was created by the failed run.
-        consequences = store.consequences_for_character("victim")
-        assert len(consequences) == 1
-        assert consequences[0] == baseline_result.consequence
-
-        assert (
-            store.get_character_state("victim")
-            == baseline_result.state
-        )
+        # The original trace, consequence, and state remain unchanged.
+        assert_baseline_is_intact(store, baseline_result)
 
         assert store.verify_event_chain() is True
         assert store.verify_event_chronology() is True
@@ -236,7 +221,7 @@ def test_trace_id_conflict_reveals_event_persisted_before_failure():
         store.close()
 
 
-def test_consequence_id_conflict_reveals_event_and_trace_persisted_before_failure():
+def test_consequence_id_conflict_rolls_back_event_and_memory():
     store = SQLiteCharacterStateStore()
 
     try:
@@ -275,34 +260,17 @@ def test_consequence_id_conflict_reveals_event_and_trace_persisted_before_failur
                 context_tags=("betrayal",),
             )
 
-        # Event and perception were committed before consequence insertion failed.
+        # The failed experience must leave no event or trace behind.
         events = store.all_events()
-        assert len(events) == 2
+        assert len(events) == 1
         assert events[0].event == make_event()
-        assert events[1].event == second_event
 
         traces = store.traces_for_character("victim")
-        assert len(traces) == 2
+        assert len(traces) == 1
+        assert traces[0].record == make_perception()
 
-        stored_trace_ids = {
-            item.record.trace_id
-            for item in traces
-        }
-        assert stored_trace_ids == {
-            "TRACE-CONFLICT-001",
-            "TRACE-CONFLICT-003",
-        }
-
-        # The original consequence must remain unchanged.
-        consequences = store.consequences_for_character("victim")
-        assert len(consequences) == 1
-        assert consequences[0] == baseline_result.consequence
-
-        # The failed run must not apply another character-state effect.
-        assert (
-            store.get_character_state("victim")
-            == baseline_result.state
-        )
+        # The original consequence and character state remain intact.
+        assert_baseline_is_intact(store, baseline_result)
 
         assert store.verify_event_chain() is True
         assert store.verify_event_chronology() is True
