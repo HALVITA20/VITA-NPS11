@@ -1,4 +1,3 @@
-
 """Orchestration of a character's experience lifecycle.
 
 The pipeline connects existing domain engines without duplicating
@@ -12,6 +11,9 @@ Lifecycle:
     -> ConsequenceEffectResolver
     -> CharacterStateApplicationEngine
     -> Persistent CharacterState
+
+The complete lifecycle is executed inside one SQLite transaction.
+Any failure rolls back every persistent change made during processing.
 """
 
 from __future__ import annotations
@@ -64,7 +66,8 @@ class CharacterExperiencePipeline:
     contract and character-state effect application contract.
 
     Individual engines remain responsible for their own validation
-    and persistence guarantees.
+    and persistence guarantees. Their writes participate in the
+    outer transaction opened by process_experience().
     """
 
     def __init__(
@@ -86,6 +89,11 @@ class CharacterExperiencePipeline:
         if not callable(getattr(store, "apply_effect_once", None)):
             raise TypeError(
                 "store must support atomic apply_effect_once"
+            )
+
+        if not callable(getattr(store, "transaction", None)):
+            raise TypeError(
+                "store must support nested transactions"
             )
 
         self.store = store
@@ -112,10 +120,17 @@ class CharacterExperiencePipeline:
         context_tags: tuple[str, ...] = (),
         recall_limit: int = 10,
     ) -> CharacterExperienceResult:
-        """Process one experience and return its resulting state.
+        """Process one experience as a single atomic database operation.
 
         Identical event, memory, consequence, and effect retries are
         delegated to the idempotency guarantees of their stores.
+
+        All persistent writes are enclosed by one outer transaction.
+        Repository methods use nested SAVEPOINTs, so their successful
+        completion does not commit the outer experience transaction.
+
+        If any operation raises an exception, the complete experience
+        is rolled back.
 
         The caller supplies the perception and consequence proposal.
         This pipeline does not infer psychological interpretations
@@ -178,60 +193,67 @@ class CharacterExperiencePipeline:
         if recall_limit < 1:
             raise ValueError("recall_limit must be at least 1")
 
-        # 1. Persist the objective world event.
-        event_was_new = self.store.append_event(event)
+        # The complete causal lifecycle is one atomic unit.
+        with self.store.transaction():
 
-        # 2. Record this character's subjective perception.
-        memory_was_new = self.memory_engine.remember(perception)
+            # 1. Persist the objective world event.
+            event_was_new = self.store.append_event(event)
 
-        # 3. Retrieve relevant character-specific memories.
-        recalled_memories = self.memory_engine.recall(
-            perception.character_id,
-            now=now,
-            context_tags=context_tags,
-            limit=recall_limit,
-        )
+            # 2. Record this character's subjective perception.
+            memory_was_new = self.memory_engine.remember(perception)
 
-        # 4. Validate and persist the proposed consequence.
-        consequence_was_new = self.consequence_engine.submit(
-            proposal
-        )
-
-        # 5. Retrieve the exact persisted consequence.
-        consequences = self.store.consequences_for_character(
-            proposal.character_id
-        )
-
-        consequence = next(
-            (
-                item
-                for item in consequences
-                if item.consequence_id == proposal.consequence_id
-            ),
-            None,
-        )
-
-        if consequence is None:
-            raise RuntimeError(
-                "submitted consequence was not found in storage"
+            # 3. Retrieve relevant character-specific memories.
+            recalled_memories = self.memory_engine.recall(
+                perception.character_id,
+                now=now,
+                context_tags=context_tags,
+                limit=recall_limit,
             )
 
-        # 6. Convert the consequence into a deterministic state effect.
-        effect = self.effect_resolver.resolve(consequence)
+            # 4. Validate and persist the proposed consequence.
+            consequence_was_new = self.consequence_engine.submit(
+                proposal
+            )
 
-        # 7. Validate provenance, calculate the transition,
-        #    and atomically persist the effect and resulting state.
-        updated_state = self.state_application_engine.apply(
-            initial_state,
-            effect,
-        )
+            # 5. Retrieve the exact persisted consequence.
+            consequences = self.store.consequences_for_character(
+                proposal.character_id
+            )
 
-        return CharacterExperienceResult(
-            event_was_new=event_was_new,
-            memory_was_new=memory_was_new,
-            recalled_memories=recalled_memories,
-            consequence_was_new=consequence_was_new,
-            consequence=consequence,
-            effect=effect,
-            state=updated_state,
-        )
+            consequence = next(
+                (
+                    item
+                    for item in consequences
+                    if item.consequence_id == proposal.consequence_id
+                ),
+                None,
+            )
+
+            if consequence is None:
+                raise RuntimeError(
+                    "submitted consequence was not found in storage"
+                )
+
+            # 6. Convert the consequence into a deterministic state effect.
+            effect = self.effect_resolver.resolve(consequence)
+
+            # 7. Validate provenance, calculate the transition,
+            #    and persist the effect and resulting state.
+            updated_state = self.state_application_engine.apply(
+                initial_state,
+                effect,
+            )
+
+            result = CharacterExperienceResult(
+                event_was_new=event_was_new,
+                memory_was_new=memory_was_new,
+                recalled_memories=recalled_memories,
+                consequence_was_new=consequence_was_new,
+                consequence=consequence,
+                effect=effect,
+                state=updated_state,
+            )
+
+        # Returning after leaving the transaction context ensures that
+        # the outer COMMIT has completed successfully.
+        return result
