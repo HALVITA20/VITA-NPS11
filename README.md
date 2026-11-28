@@ -1,8 +1,9 @@
 # VITA-NPS11
 ## Архитектура цифровых персонажей, основанная на последствиях опыта
 
-[Тесты](https://github.com/HALVITA20/VITA-NPS11/actions) · [Эксперименты](experiments/) · [Архитектурная документация](docs/architecture/) · [DOI](https://doi.org/10.5281/zenodo.24604210) · [ORCID](https://orcid.org/0009-0007-5518-7801) · [Лицензия GPL-3.0-only](LICENSE)
+[![Тесты](https://img.shields.io/github/actions/workflow/status/HALVITA20/VITA-NPS11/tests.yml?label=Tests&logo=github)](https://github.com/HALVITA20/VITA-NPS11/actions) [![EXP-001](https://img.shields.io/badge/EXP--001-Research%20Experiment-blueviolet)](https://github.com/HALVITA20/VITA-NPS11/tree/main/experiments) [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24604210-blue)](https://doi.org/10.5281/zenodo.24604210) [![ORCID](https://img.shields.io/badge/ORCID-0009--0007--5518--7801-green)](https://orcid.org/0009-0007-5518-7801) [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](https://github.com/HALVITA20/VITA-NPS11/blob/main/LICENSE)
 
+[**Тесты и CI**](https://github.com/HALVITA20/VITA-NPS11/actions) · [**Эксперименты**](https://github.com/HALVITA20/VITA-NPS11/tree/main/experiments) · [**Архитектура**](https://github.com/HALVITA20/VITA-NPS11/tree/main/docs/architecture) · [**DOI**](https://doi.org/10.5281/zenodo.24604210) · [**ORCID**](https://orcid.org/0009-0007-5518-7801) · [**Лицензия GPL-3.0-only**](https://github.com/HALVITA20/VITA-NPS11/blob/main/LICENSE)
 ---
 
 **VITA-NPS11** — независимый исследовательский и инженерный проект Хальвиты Евгения Александровича (HALVITA), посвящённый архитектуре цифровых персонажей, которые сохраняют индивидуальную историю, воспринимают события с учётом собственных ролей и перспектив, накапливают опыт и изменяют своё состояние под воздействием последствий.
