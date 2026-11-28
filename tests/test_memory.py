@@ -1,3 +1,4 @@
+
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -132,7 +133,6 @@ class MemoryEngineTests(unittest.TestCase):
         self.assertTrue(self.engine.remember(record))
         self.assertFalse(self.engine.remember(record))
 
-
     def test_trace_id_cannot_be_reused_with_changed_context(self):
         record = self.make_trace(
             "T-IMMUTABLE", "victim", PerceptionSource.DIRECT,
@@ -155,7 +155,6 @@ class MemoryEngineTests(unittest.TestCase):
         with self.assertRaises(DuplicateTraceError):
             self.engine.remember(changed)
 
-
     def test_memory_trace_survives_database_reopen(self):
         import tempfile
         from pathlib import Path
@@ -168,7 +167,6 @@ class MemoryEngineTests(unittest.TestCase):
             )
             self.engine.remember(record)
             self.store.close()
-
             # Reopen the original in-memory store is not meaningful; this test
             # uses a dedicated persistent store and writes the event first.
             persistent = SQLiteStore(path)
@@ -176,7 +174,6 @@ class MemoryEngineTests(unittest.TestCase):
             engine = MemoryEngine(persistent)
             engine.remember(record)
             persistent.close()
-
             persistent = SQLiteStore(path)
             loaded = MemoryEngine(persistent).recall("victim", now=NOW)
             self.assertEqual(len(loaded), 1)
@@ -194,6 +191,94 @@ class MemoryEngineTests(unittest.TestCase):
         )
         with self.assertRaises(KeyError):
             self.engine.remember(record)
+
+    def test_invalid_policy_type_is_rejected(self):
+        with self.assertRaises(TypeError):
+            MemoryEngine(self.store, policy=object())
+
+    def test_none_policy_uses_default_policy(self):
+        engine = MemoryEngine(self.store, policy=None)
+        self.assertIsInstance(engine.policy, MemoryPolicy)
+
+    def test_remember_rejects_non_perception_record(self):
+        with self.assertRaises(TypeError):
+            self.engine.remember(object())
+
+    def test_recall_rejects_empty_or_invalid_character_id(self):
+        for character_id in ("", "   ", None, 42):
+            with self.subTest(character_id=character_id):
+                with self.assertRaises(ValueError):
+                    self.engine.recall(character_id, now=NOW)
+
+    def test_recall_rejects_non_datetime_now(self):
+        for invalid_now in (None, "2026-11-28T12:00:00Z", 123):
+            with self.subTest(now=invalid_now):
+                with self.assertRaises(TypeError):
+                    self.engine.recall("victim", now=invalid_now)
+
+    def test_recall_rejects_naive_datetime_even_without_memories(self):
+        naive_now = datetime(2026, 11, 28, 12)
+        with self.assertRaises(ValueError):
+            self.engine.recall("victim", now=naive_now)
+
+    def test_recall_rejects_invalid_limit_types(self):
+        for invalid_limit in (True, False, 1.5, "10", None):
+            with self.subTest(limit=invalid_limit):
+                with self.assertRaises(TypeError):
+                    self.engine.recall(
+                        "victim",
+                        now=NOW,
+                        limit=invalid_limit,
+                    )
+
+    def test_recall_rejects_limit_below_one(self):
+        for invalid_limit in (0, -1):
+            with self.subTest(limit=invalid_limit):
+                with self.assertRaises(ValueError):
+                    self.engine.recall(
+                        "victim",
+                        now=NOW,
+                        limit=invalid_limit,
+                    )
+
+    def test_recall_rejects_non_tuple_context_tags(self):
+        with self.assertRaises(TypeError):
+            self.engine.recall(
+                "victim",
+                now=NOW,
+                context_tags=["battle"],
+            )
+
+    def test_recall_rejects_non_string_context_tag(self):
+        with self.assertRaises(TypeError):
+            self.engine.recall(
+                "victim",
+                now=NOW,
+                context_tags=("battle", 42),
+            )
+
+    def test_context_tags_are_normalized_before_scoring(self):
+        record = self.make_trace(
+            "T-NORMALIZED", "victim", PerceptionSource.DIRECT,
+            "A memory associated with battle."
+        )
+        self.engine.remember(record)
+
+        normalized = self.engine.recall(
+            "victim",
+            now=NOW,
+            context_tags=(" BATTLE ", "battle", " "),
+        )[0]
+        canonical = self.engine.recall(
+            "victim",
+            now=NOW,
+            context_tags=("battle",),
+        )[0]
+
+        self.assertEqual(
+            normalized.score.final_score,
+            canonical.score.final_score,
+        )
 
 
 if __name__ == "__main__":
