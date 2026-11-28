@@ -9,13 +9,16 @@ from vita_nps11.character_state_engine import (
 from vita_nps11.consequence_effect_engine import (
     ConsequenceEffectEngine,
 )
+from vita_nps11.consequence_effect_resolver import (
+    ConsequenceEffectResolver,
+    ConsequenceEffectRule,
+)
 from vita_nps11.consequence_engine import (
     ConsequenceEngine,
     ConsequenceProposal,
 )
 from vita_nps11.domain.character_state import CharacterState
 from vita_nps11.domain.consequence_effects import (
-    CharacterStateEffect,
     EffectOperation,
 )
 from vita_nps11.domain.events import (
@@ -53,7 +56,6 @@ def test_character_experience_pipeline_survives_database_reopen(
             }
         },
     )
-
     event = WorldEvent(
         event_id="EVT-PIPELINE-001",
         event_type="betrayal",
@@ -70,7 +72,6 @@ def test_character_experience_pipeline_survives_database_reopen(
             ),
         ),
     )
-
     perception = PerceptionRecord(
         trace_id="TRACE-PIPELINE-001",
         character_id="victim",
@@ -82,6 +83,17 @@ def test_character_experience_pipeline_survives_database_reopen(
         confidence=0.95,
         context_tags=("betrayal", "trust"),
         subject_character_id="traitor",
+    )
+
+    effect_resolver = ConsequenceEffectResolver(
+        {
+            "relationship_change": ConsequenceEffectRule(
+                consequence_type="relationship_change",
+                state_key="trust",
+                operation=EffectOperation.ADD,
+                value=-0.5,
+            )
+        }
     )
 
     first_store = SQLiteCharacterStateStore(database_path)
@@ -103,7 +115,6 @@ def test_character_experience_pipeline_survives_database_reopen(
         assert recalled[0].trace.trace_id == "TRACE-PIPELINE-001"
 
         consequence_engine = ConsequenceEngine(first_store)
-
         proposal = ConsequenceProposal(
             consequence_id="CONSEQ-PIPELINE-001",
             character_id="victim",
@@ -128,16 +139,15 @@ def test_character_experience_pipeline_survives_database_reopen(
         assert consequence.source_event_id == "EVT-PIPELINE-001"
         assert consequence.source_trace_id == "TRACE-PIPELINE-001"
 
-        effect = CharacterStateEffect(
-            effect_id="EFFECT-PIPELINE-001",
-            consequence_id=consequence.consequence_id,
-            character_id="victim",
-            state_key="trust",
-            operation=EffectOperation.ADD,
-            value=-0.5,
-            created_at=NOW + timedelta(minutes=4),
-            target_character_id="traitor",
-        )
+        effect = effect_resolver.resolve(consequence)
+
+        assert effect.consequence_id == consequence.consequence_id
+        assert effect.character_id == consequence.character_id
+        assert effect.target_character_id == "traitor"
+        assert effect.state_key == "trust"
+        assert effect.operation is EffectOperation.ADD
+        assert effect.value == pytest.approx(-0.4)
+        assert effect.created_at == consequence.created_at
 
         application_engine = CharacterStateApplicationEngine(
             effect_validator=ConsequenceEffectEngine(first_store),
@@ -152,7 +162,7 @@ def test_character_experience_pipeline_survives_database_reopen(
         assert updated_state.relationship_value_for(
             "traitor",
             "trust",
-        ) == pytest.approx(0.3)
+        ) == pytest.approx(0.4)
 
         assert (
             first_store.get_character_state("victim")
@@ -183,10 +193,19 @@ def test_character_experience_pipeline_survives_database_reopen(
         )
 
         assert len(restored_consequences) == 1
+
+        restored_consequence = restored_consequences[0]
+
         assert (
-            restored_consequences[0].consequence_id
+            restored_consequence.consequence_id
             == "CONSEQ-PIPELINE-001"
         )
+
+        restored_effect = effect_resolver.resolve(
+            restored_consequence
+        )
+
+        assert restored_effect == effect
 
         restored_state = second_store.get_character_state(
             "victim"
@@ -201,7 +220,7 @@ def test_character_experience_pipeline_survives_database_reopen(
 
         retried_state = retry_engine.apply(
             initial_state,
-            effect,
+            restored_effect,
         )
 
         assert retried_state == updated_state
@@ -214,7 +233,7 @@ def test_character_experience_pipeline_survives_database_reopen(
         assert retried_state.relationship_value_for(
             "traitor",
             "trust",
-        ) == pytest.approx(0.3)
+        ) == pytest.approx(0.4)
 
         assert second_store.verify_event_chain() is True
 
