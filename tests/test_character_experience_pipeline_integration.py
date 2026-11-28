@@ -1,6 +1,8 @@
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from vita_nps11.character_state_engine import (
     CharacterStateApplicationEngine,
 )
@@ -147,13 +149,10 @@ def test_character_experience_pipeline_survives_database_reopen(
             effect,
         )
 
-        assert (
-            updated_state.relationship_value_for(
-                "traitor",
-                "trust",
-            )
-            == 0.3
-        )
+        assert updated_state.relationship_value_for(
+            "traitor",
+            "trust",
+        ) == pytest.approx(0.3)
 
         assert (
             first_store.get_character_state("victim")
@@ -212,13 +211,10 @@ def test_character_experience_pipeline_survives_database_reopen(
             == updated_state
         )
 
-        assert (
-            retried_state.relationship_value_for(
-                "traitor",
-                "trust",
-            )
-            == 0.3
-        )
+        assert retried_state.relationship_value_for(
+            "traitor",
+            "trust",
+        ) == pytest.approx(0.3)
 
         assert second_store.verify_event_chain() is True
 
