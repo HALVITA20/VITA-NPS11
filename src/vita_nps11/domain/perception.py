@@ -44,7 +44,6 @@ class PerceptionRecord:
 
         if not isinstance(self.observed_at, datetime):
             raise TypeError("observed_at must be a datetime")
-
         if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
             raise ValueError("observed_at must be timezone-aware")
 
@@ -56,12 +55,20 @@ class PerceptionRecord:
 
             if not isfinite(value):
                 raise ValueError(f"{name} must be finite")
-
             if not 0.0 <= value <= 1.0:
                 raise ValueError(f"{name} must be within [0, 1]")
 
         if not isinstance(self.source, PerceptionSource):
             raise TypeError("source must be a PerceptionSource")
+
+        if not isinstance(self.context_tags, tuple):
+            raise TypeError("context_tags must be a tuple of strings")
+
+        for index, tag in enumerate(self.context_tags):
+            if not isinstance(tag, str):
+                raise TypeError(
+                    f"context_tags[{index}] must be a string"
+                )
 
         normalized = tuple(
             sorted({
