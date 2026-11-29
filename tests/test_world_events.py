@@ -15,14 +15,19 @@ from vita_nps11.storage.sqlite_store import (
 )
 
 
+# Sentinel distinguishes omitted argument from explicitly supplied None.
+_DEFAULT_PARTICIPANTS = object()
+
+
 class WorldEventStoreTests(unittest.TestCase):
+
     def make_event(
         self,
         event_id="EVT-001",
         description="A betrayal occurred.",
-        participants=None,
+        participants=_DEFAULT_PARTICIPANTS,
     ):
-        if participants is None:
+        if participants is _DEFAULT_PARTICIPANTS:
             participants = (
                 EventParticipant("victim", ParticipantRole.VICTIM),
                 EventParticipant("traitor", ParticipantRole.PERPETRATOR),
@@ -50,6 +55,7 @@ class WorldEventStoreTests(unittest.TestCase):
     def test_identical_append_is_idempotent(self):
         with SQLiteStore() as store:
             event = self.make_event()
+
             self.assertTrue(store.append_event(event))
             self.assertFalse(store.append_event(event))
             self.assertEqual(len(store.all_events()), 1)
@@ -57,6 +63,7 @@ class WorldEventStoreTests(unittest.TestCase):
     def test_conflicting_event_id_is_rejected(self):
         with SQLiteStore() as store:
             store.append_event(self.make_event())
+
             with self.assertRaises(DuplicateEventError):
                 store.append_event(
                     self.make_event(description="Changed history.")
@@ -66,11 +73,13 @@ class WorldEventStoreTests(unittest.TestCase):
         with SQLiteStore() as store:
             store.append_event(self.make_event("EVT-001"))
             store.append_event(self.make_event("EVT-002"))
+
             self.assertTrue(store.verify_event_chain())
 
     def test_participant_query_is_not_memory(self):
         with SQLiteStore() as store:
             store.append_event(self.make_event())
+
             self.assertEqual(
                 len(store.events_for_character("victim")),
                 1,
@@ -87,6 +96,15 @@ class WorldEventStoreTests(unittest.TestCase):
                 event_type="test",
                 occurred_at=datetime(2026, 11, 28, 12),
                 description="No timezone",
+            )
+
+    def test_occurred_at_must_be_datetime(self):
+        with self.assertRaises(TypeError):
+            WorldEvent(
+                event_id="bad",
+                event_type="test",
+                occurred_at="2026-11-28T12:00:00Z",
+                description="Invalid timestamp",
             )
 
     def test_duplicate_participant_is_rejected(self):
@@ -145,6 +163,7 @@ class WorldEventStoreTests(unittest.TestCase):
 
     def test_empty_participants_tuple_is_valid(self):
         event = self.make_event(participants=())
+
         self.assertEqual(event.participants, ())
 
     def test_event_participant_character_id_must_be_string(self):
