@@ -70,6 +70,16 @@ class PerceptionRecord:
                     f"context_tags[{index}] must be a string"
                 )
 
+        if self.subject_character_id is not None:
+            if not isinstance(self.subject_character_id, str):
+                raise TypeError(
+                    "subject_character_id must be a string or None"
+                )
+            if not self.subject_character_id.strip():
+                raise ValueError(
+                    "subject_character_id must be a non-empty string when provided"
+                )
+
         normalized = tuple(
             sorted({
                 tag.strip().casefold()
