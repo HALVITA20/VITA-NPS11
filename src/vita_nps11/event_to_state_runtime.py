@@ -306,7 +306,7 @@ class EventToStateRuntime:
                 proposal=proposal,
                 initial_state=initial_state,
                 now=now,
-                context_tags=perception.context_tags,
+                context_tags=context_tags,
                 recall_limit=recall_limit,
             )
 
