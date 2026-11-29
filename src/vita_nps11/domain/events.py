@@ -1,3 +1,4 @@
+
 """Immutable, objective world-event records.
 
 A WorldEvent describes what happened in the simulated world.
@@ -24,6 +25,8 @@ class EventParticipant:
     role: ParticipantRole
 
     def __post_init__(self) -> None:
+        if not isinstance(self.character_id, str):
+            raise TypeError("character_id must be a string")
         if not self.character_id or not self.character_id.strip():
             raise ValueError("character_id must not be empty")
         if not isinstance(self.role, ParticipantRole):
@@ -42,14 +45,35 @@ class WorldEvent:
         for field_name in ("event_id", "event_type", "description"):
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"{field_name} must be a non-empty string")
+                raise ValueError(
+                    f"{field_name} must be a non-empty string"
+                )
 
-        if self.occurred_at.tzinfo is None or self.occurred_at.utcoffset() is None:
+        if not isinstance(self.occurred_at, datetime):
+            raise TypeError("occurred_at must be a datetime")
+
+        if (
+            self.occurred_at.tzinfo is None
+            or self.occurred_at.utcoffset() is None
+        ):
             raise ValueError("occurred_at must be timezone-aware")
 
-        ids = [p.character_id for p in self.participants]
+        if not isinstance(self.participants, tuple):
+            raise TypeError(
+                "participants must be a tuple of EventParticipant objects"
+            )
+
+        for index, participant in enumerate(self.participants):
+            if not isinstance(participant, EventParticipant):
+                raise TypeError(
+                    f"participants[{index}] must be an EventParticipant"
+                )
+
+        ids = [participant.character_id for participant in self.participants]
         if len(ids) != len(set(ids)):
-            raise ValueError("a character may have only one primary role per event")
+            raise ValueError(
+                "a character may have only one primary role per event"
+            )
 
     @property
     def occurred_at_utc(self) -> datetime:
@@ -62,8 +86,11 @@ class WorldEvent:
             "occurred_at": self.occurred_at_utc.isoformat(),
             "description": self.description,
             "participants": [
-                {"character_id": p.character_id, "role": p.role.value}
-                for p in self.participants
+                {
+                    "character_id": participant.character_id,
+                    "role": participant.role.value,
+                }
+                for participant in self.participants
             ],
         }
 
@@ -83,7 +110,10 @@ class WorldEvent:
             ),
         )
 
-    def participant_role(self, character_id: str) -> ParticipantRole | None:
+    def participant_role(
+        self,
+        character_id: str,
+    ) -> ParticipantRole | None:
         for participant in self.participants:
             if participant.character_id == character_id:
                 return participant.role
