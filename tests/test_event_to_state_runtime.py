@@ -332,3 +332,47 @@ def test_runtime_requires_shared_pipeline_store(store):
             )
     finally:
         other_store.close()
+
+
+def test_runtime_forwards_external_context_tags_to_memory_recall(
+    runtime,
+    monkeypatch,
+):
+    event = make_event()
+    now = event.occurred_at + timedelta(minutes=1)
+    requested_context = ("urgent", "political_context")
+    observed_contexts = []
+    original_recall = runtime.pipeline.memory_engine.recall
+
+    def recording_recall(
+        character_id,
+        *,
+        now,
+        context_tags=(),
+        limit=10,
+    ):
+        observed_contexts.append((character_id, context_tags))
+        return original_recall(
+            character_id,
+            now=now,
+            context_tags=context_tags,
+            limit=limit,
+        )
+
+    monkeypatch.setattr(
+        runtime.pipeline.memory_engine,
+        "recall",
+        recording_recall,
+    )
+
+    runtime.process_event(
+        event,
+        now=now,
+        context_tags=requested_context,
+    )
+
+    assert observed_contexts == [
+        ("victim", requested_context),
+        ("perpetrator", requested_context),
+        ("witness", requested_context),
+    ]
