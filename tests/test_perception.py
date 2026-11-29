@@ -121,6 +121,33 @@ class PerceptionRecordTests(unittest.TestCase):
         perception = self.make_perception(context_tags=())
         self.assertEqual(perception.context_tags, ())
 
+    def test_subject_character_id_can_be_none(self):
+        perception = self.make_perception(subject_character_id=None)
+        self.assertIsNone(perception.subject_character_id)
+
+    def test_subject_character_id_accepts_non_empty_string(self):
+        perception = self.make_perception(
+            subject_character_id="CHAR-002"
+        )
+        self.assertEqual(
+            perception.subject_character_id,
+            "CHAR-002",
+        )
+
+    def test_subject_character_id_rejects_non_string_values(self):
+        invalid_values = (42, 0.5, True, False, [], {}, object())
+        for value in invalid_values:
+            with self.subTest(value=repr(value)):
+                with self.assertRaises(TypeError):
+                    self.make_perception(subject_character_id=value)
+
+    def test_subject_character_id_rejects_empty_strings(self):
+        invalid_values = ("", " ", "   ", "\t", "\n")
+        for value in invalid_values:
+            with self.subTest(value=repr(value)):
+                with self.assertRaises(ValueError):
+                    self.make_perception(subject_character_id=value)
+
     def test_record_is_immutable(self):
         perception = self.make_perception()
 
