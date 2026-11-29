@@ -90,11 +90,36 @@ class PerceptionRecordTests(unittest.TestCase):
         perception = self.make_perception(
             context_tags=(" Social ", "CONFLICT", "social", "")
         )
-
         self.assertEqual(
             perception.context_tags,
             ("conflict", "social"),
         )
+
+    def test_context_tags_must_be_a_tuple(self):
+        invalid_containers = (
+            ["social", "conflict"],
+            "social",
+            {"social", "conflict"},
+            None,
+            42,
+        )
+        for value in invalid_containers:
+            with self.subTest(value=value):
+                with self.assertRaises(TypeError):
+                    self.make_perception(context_tags=value)
+
+    def test_context_tags_reject_non_string_elements(self):
+        invalid_values = (None, 42, 0.5, True, object())
+        for value in invalid_values:
+            with self.subTest(value=repr(value)):
+                with self.assertRaises(TypeError):
+                    self.make_perception(
+                        context_tags=("social", value)
+                    )
+
+    def test_context_tags_allow_empty_tuple(self):
+        perception = self.make_perception(context_tags=())
+        self.assertEqual(perception.context_tags, ())
 
     def test_record_is_immutable(self):
         perception = self.make_perception()
