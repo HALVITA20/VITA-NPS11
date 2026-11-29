@@ -318,3 +318,23 @@ def test_invalid_limit_is_rejected(store):
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+def test_add_effect_joins_existing_transaction_and_rolls_back_with_outer_scope(store):
+    effect = make_effect()
+
+    with pytest.raises(RuntimeError, match="abort outer transaction"):
+        with store.transaction():
+            assert store.add_consequence_effect(effect) is True
+            raise RuntimeError("abort outer transaction")
+
+    assert store.consequence_effects_for_character("victim") == ()
+
+
+def test_add_effect_joins_existing_transaction_and_commits_with_outer_scope(store):
+    effect = make_effect()
+
+    with store.transaction():
+        assert store.add_consequence_effect(effect) is True
+
+    assert store.consequence_effects_for_character("victim") == (effect,)
