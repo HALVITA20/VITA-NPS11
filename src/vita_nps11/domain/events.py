@@ -27,8 +27,10 @@ class EventParticipant:
     def __post_init__(self) -> None:
         if not isinstance(self.character_id, str):
             raise TypeError("character_id must be a string")
+
         if not self.character_id or not self.character_id.strip():
             raise ValueError("character_id must not be empty")
+
         if not isinstance(self.role, ParticipantRole):
             raise TypeError("role must be a ParticipantRole")
 
@@ -44,6 +46,7 @@ class WorldEvent:
     def __post_init__(self) -> None:
         for field_name in ("event_id", "event_type", "description"):
             value = getattr(self, field_name)
+
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(
                     f"{field_name} must be a non-empty string"
@@ -69,8 +72,12 @@ class WorldEvent:
                     f"participants[{index}] must be an EventParticipant"
                 )
 
-        ids = [participant.character_id for participant in self.participants]
-        if len(ids) != len(set(ids)):
+        participant_ids = [
+            participant.character_id
+            for participant in self.participants
+        ]
+
+        if len(participant_ids) != len(set(participant_ids)):
             raise ValueError(
                 "a character may have only one primary role per event"
             )
@@ -117,4 +124,5 @@ class WorldEvent:
         for participant in self.participants:
             if participant.character_id == character_id:
                 return participant.role
+
         return None
