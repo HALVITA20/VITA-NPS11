@@ -95,105 +95,94 @@ class SQLiteEffectStore(SQLiteStore):
             effect.target_character_id,
         )
 
-        with self._lock:
-            self._connection.execute("BEGIN IMMEDIATE")
+        with self.transaction():
+            consequence = self._connection.execute(
+                """
+                SELECT
+                    consequence_id,
+                    character_id,
+                    created_at,
+                    target_character_id
+                FROM consequences
+                WHERE consequence_id = ?
+                """,
+                (effect.consequence_id,),
+            ).fetchone()
 
-            try:
-                consequence = self._connection.execute(
-                    """
-                    SELECT
-                        consequence_id,
-                        character_id,
-                        created_at,
-                        target_character_id
-                    FROM consequences
-                    WHERE consequence_id = ?
-                    """,
-                    (effect.consequence_id,),
-                ).fetchone()
-
-                if consequence is None:
-                    raise MissingConsequenceError(
-                        effect.consequence_id
-                    )
-
-                if consequence["character_id"] != effect.character_id:
-                    raise InvalidConsequenceEffectError(
-                        "effect character_id does not match "
-                        "the source consequence"
-                    )
-
-                if (
-                    consequence["target_character_id"]
-                    != effect.target_character_id
-                ):
-                    raise InvalidConsequenceEffectError(
-                        "effect target_character_id does not match "
-                        "the source consequence"
-                    )
-
-                consequence_created_at = datetime.fromisoformat(
-                    consequence["created_at"]
+            if consequence is None:
+                raise MissingConsequenceError(
+                    effect.consequence_id
                 )
 
-                if effect.created_at < consequence_created_at:
-                    raise InvalidConsequenceEffectError(
-                        "effect cannot predate its source consequence"
-                    )
-
-                existing = self._connection.execute(
-                    """
-                    SELECT
-                        consequence_id,
-                        character_id,
-                        state_key,
-                        operation,
-                        value,
-                        created_at,
-                        target_character_id
-                    FROM consequence_effects
-                    WHERE effect_id = ?
-                    """,
-                    (effect.effect_id,),
-                ).fetchone()
-
-                if existing is not None:
-                    if tuple(existing) == values:
-                        self._connection.execute("COMMIT")
-                        return False
-
-                    raise DuplicateConsequenceEffectError(
-                        f"effect_id {effect.effect_id!r} "
-                        "already has different content"
-                    )
-
-                self._connection.execute(
-                    """
-                    INSERT INTO consequence_effects (
-                        effect_id,
-                        consequence_id,
-                        character_id,
-                        state_key,
-                        operation,
-                        value,
-                        created_at,
-                        target_character_id
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        effect.effect_id,
-                        *values,
-                    ),
+            if consequence["character_id"] != effect.character_id:
+                raise InvalidConsequenceEffectError(
+                    "effect character_id does not match "
+                    "the source consequence"
                 )
 
-                self._connection.execute("COMMIT")
-                return True
+            if (
+                consequence["target_character_id"]
+                != effect.target_character_id
+            ):
+                raise InvalidConsequenceEffectError(
+                    "effect target_character_id does not match "
+                    "the source consequence"
+                )
 
-            except Exception:
-                if self._connection.in_transaction:
-                    self._connection.execute("ROLLBACK")
-                raise
+            consequence_created_at = datetime.fromisoformat(
+                consequence["created_at"]
+            )
+
+            if effect.created_at < consequence_created_at:
+                raise InvalidConsequenceEffectError(
+                    "effect cannot predate its source consequence"
+                )
+
+            existing = self._connection.execute(
+                """
+                SELECT
+                    consequence_id,
+                    character_id,
+                    state_key,
+                    operation,
+                    value,
+                    created_at,
+                    target_character_id
+                FROM consequence_effects
+                WHERE effect_id = ?
+                """,
+                (effect.effect_id,),
+            ).fetchone()
+
+            if existing is not None:
+                if tuple(existing) == values:
+                    return False
+
+                raise DuplicateConsequenceEffectError(
+                    f"effect_id {effect.effect_id!r} "
+                    "already has different content"
+                )
+
+            self._connection.execute(
+                """
+                INSERT INTO consequence_effects (
+                    effect_id,
+                    consequence_id,
+                    character_id,
+                    state_key,
+                    operation,
+                    value,
+                    created_at,
+                    target_character_id
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    effect.effect_id,
+                    *values,
+                ),
+            )
+            return True
 
     def consequence_effects_for_character(
         self,
