@@ -66,6 +66,8 @@ class CharacterStateApplicationEngine:
         self,
         state: CharacterState,
         effect: CharacterStateEffect,
+        *,
+        require_provenance: bool = False,
     ) -> CharacterState:
         """Validate, transition, and persist a character state.
 
@@ -114,11 +116,19 @@ class CharacterStateApplicationEngine:
         )
 
         if callable(atomic_apply):
-            persisted_state = atomic_apply(
-                validated_effect,
-                state,
-                updated_state,
-            )
+            if require_provenance:
+                persisted_state = atomic_apply(
+                    validated_effect,
+                    state,
+                    updated_state,
+                    require_provenance=True,
+                )
+            else:
+                persisted_state = atomic_apply(
+                    validated_effect,
+                    state,
+                    updated_state,
+                )
 
             if not isinstance(persisted_state, CharacterState):
                 raise TypeError(
