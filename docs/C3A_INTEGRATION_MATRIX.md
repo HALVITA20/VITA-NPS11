@@ -1,12 +1,13 @@
-
+[C3A_INTEGRATION_MATRIX_v1.1_FULL_REPLACEMENT.md](https://github.com/user-attachments/files/35601284/C3A_INTEGRATION_MATRIX_v1.1_FULL_REPLACEMENT.md)
 # C3A INTEGRATION MATRIX
 
-**Project:** VITA-NPS11  
-**Architecture:** C3A — Consequence-Centered Character Architecture  
-**Document:** C3A Integration Matrix  
-**Version:** 1.0  
-**Status:** Engineering Baseline  
+**Project:** VITA-NPS11
+**Architecture:** C3A — Consequence-Centered Character Architecture
+**Document:** C3A Integration Matrix
+**Version:** 1.1
+**Status:** Engineering Baseline
 **Author:** Хальвита Евгений Александрович (HALVITA)
+**Updated:** 2026-11-30
 
 ---
 
@@ -29,7 +30,7 @@ This matrix describes the verified engineering baseline. It does not claim that 
 
 ## 2. Scope and evidence
 
-The matrix is based on the repository source structure, architecture audit, experiment specifications, test suite, and the reported GitHub Actions results.
+The matrix is based on the repository source structure, architecture audit, experiment specifications, test suite, and the GitHub Actions results reported by the repository author.
 
 ### 2.1. Evidence sources
 
@@ -48,22 +49,23 @@ The matrix is based on the repository source structure, architecture audit, expe
 | EXP-004 specification | `experiments/EXP-004/SPEC.md` | Temporal continuity experiment specification |
 | Automated tests | `tests/` | Implementation-level verification |
 
-### 2.2. AUD-001 verification evidence
+### 2.2. Engineering audit verification evidence
 
-AUD-001 addressed incorrect forwarding of external `context_tags` in `EventToStateRuntime`.
+AUD-001 through AUD-005 have been addressed with implementation changes and regression tests.
 
-The user-reported GitHub Actions results confirm:
+The following GitHub Actions results were reported by the repository author:
 
-| Workflow | Run | Commit | Result |
-|---|---:|---|---|
-| Тесты VITA-NPS11 | #139 | `817fe8f` | SUCCESS |
-| VITA-NPS11 EXP-001 | #91 | `817fe8f` | SUCCESS |
-| Тесты VITA-NPS11 | #140 | `0148c52` | SUCCESS |
-| VITA-NPS11 EXP-001 | #92 | `0148c52` | SUCCESS |
+| Audit | Area | Relevant commits | Tests workflow | EXP-001 workflow | Final status |
+|---|---|---|---|---|---|
+| AUD-001 | Event context tags propagation | `817fe8f`, `0148c52` | #139, #140 | #91, #92 | SUCCESS |
+| AUD-002 | Nested SQLite transactions | `8681527`, `dd9edcd` | #142, #143 | #93, #94 | SUCCESS |
+| AUD-003 | Perception context tags validation | `52adbb3`, `a15a646` | #144, #145 | #95, #96 | SUCCESS |
+| AUD-004 | Perception subject identifier validation | `b869cc3`, `0cd0f9e` | #146, #147 | #97, #98 | SUCCESS |
+| AUD-005 | World event participants validation | `1bc29d2` — final verified state | #151 | #102 | SUCCESS |
 
-The two AUD-001 file updates were therefore accepted by both reported workflows.
+AUD-005 had intermediate unsuccessful workflow runs (#149, #150, #100 and #101). The final reported state was verified by Tests #151 and EXP-001 #102.
 
-These results establish successful workflow execution for the reported commits. They do not independently establish that every architectural gap listed below has been resolved.
+These results establish successful execution of the reported workflows. They do not establish that broader architectural gaps have been resolved.
 
 ## 3. Status definitions
 
@@ -231,7 +233,7 @@ These are configurable prototype parameters. They must not be presented as empir
 
 `SQLiteEffectStore` is a separate implementation and is not the effect persistence mechanism used by the main experience pipeline.
 
-Its nested transaction behavior is tracked separately as AUD-002.
+The nested transaction defect in `SQLiteEffectStore.add_consequence_effect()` was addressed as AUD-002 and passed the reported regression and workflow verification.
 
 The existence of this store must not be confused with integration into `CharacterExperiencePipeline`.
 
@@ -289,23 +291,25 @@ The following gaps remain relevant to the next engineering stages.
 | GAP-005 | Provenance | Source types exist, but source references and full derivation chain are absent | Implement provenance records and source references |
 | GAP-006 | Concurrent connections | SQLite protections exist, but stress verification is insufficient | Add multi-connection tests and retry policy |
 | GAP-007 | Consequence context integration | Builder exists but is not called by main runtime | Decide whether and how to integrate it |
-| GAP-008 | Separate effect store | Store exists independently and has a nested transaction defect | Resolve AUD-002 and clarify its role |
+| GAP-008 | Separate effect store | Store exists independently; nested transaction defect AUD-002 is resolved | Clarify its architectural role and whether integration is required |
 | GAP-009 | LLM Cognitive Runtime | Provider adapter exists without integrated cognitive cycle | Define permissions and integration contract first |
 | GAP-010 | Partial fan-out recovery | Later participant failure can follow earlier commits | Add fault-injection and recovery tests |
 
-## 12. Active implementation audit
+## 12. Engineering audit status
 
-The following implementation defects are tracked separately from broader architectural gaps.
+The following implementation audits have been closed with regression tests and reported GitHub Actions verification.
 
-| Audit ID | Component | Defect | Priority | Status in current engineering sequence |
+| Audit ID | Component | Defect addressed | Verification evidence | Status |
 |---|---|---|---|---|
-| AUD-001 | `EventToStateRuntime` | External `context_tags` were not forwarded correctly | Medium | Changes reported successful in GitHub Actions #139, #140, #91 and #92 |
-| AUD-002 | `SQLiteEffectStore` | Nested transaction failure in `add_consequence_effect()` | Medium | Pending |
-| AUD-003 | `PerceptionRecord` | Insufficient validation of `context_tags` collection and elements | Low / Medium | Pending |
-| AUD-004 | `PerceptionRecord` | Insufficient validation of `subject_character_id` | Low | Pending |
-| AUD-005 | `WorldEvent` | Insufficient validation of `participants` container and members | Low | Pending |
+| AUD-001 | `EventToStateRuntime` | External `context_tags` forwarding | Tests #139, #140; EXP-001 #91, #92 | CLOSED / VERIFIED |
+| AUD-002 | `SQLiteEffectStore` | Nested transaction failure in `add_consequence_effect()` | Tests #142, #143; EXP-001 #93, #94 | CLOSED / VERIFIED |
+| AUD-003 | `PerceptionRecord` | Insufficient `context_tags` validation | Tests #144, #145; EXP-001 #95, #96 | CLOSED / VERIFIED |
+| AUD-004 | `PerceptionRecord` | Insufficient `subject_character_id` validation | Tests #146, #147; EXP-001 #97, #98 | CLOSED / VERIFIED |
+| AUD-005 | `WorldEvent` | Insufficient `participants` validation | Tests #151; EXP-001 #102 | CLOSED / VERIFIED |
 
-AUD-001 is considered workflow-verified for the reported commits. The remaining audit items must be addressed with regression tests and workflow evidence before being marked complete.
+AUD-005 required correction after intermediate unsuccessful workflow runs. The final reported state passed both workflows.
+
+The audit sequence AUD-001 through AUD-005 is closed. This does not close the broader architectural gaps listed in Section 11.
 
 ## 13. Experiment coverage
 
@@ -346,19 +350,21 @@ Its implementation and experimental results are separate deliverables. The exist
 
 ## 15. Engineering sequence
 
-The matrix is an engineering baseline, not authorization to implement every missing capability immediately.
+The current engineering baseline is based on the completed AUD-001 through AUD-005 fixes and their reported GitHub Actions verification.
 
-The agreed sequence is:
+The next engineering sequence is:
 
-1. Establish and review this integration matrix.
-2. Keep `experiments/EXP-004/SPEC.md` as the experiment specification and verify consistency with the matrix.
-3. Close AUD-001 through AUD-005 using minimal fixes, regression tests and GitHub Actions evidence.
-4. Implement a minimal Access Boundary for character-scoped information access.
-5. Implement a minimal Provenance Chain for information sources and derivations.
-6. Implement EXP-004 with a reproducible runner, deterministic scenarios, result files and tests.
-7. Prepare `docs/EXP-004_REPORT.md` from actual execution results.
+1. Synchronize this integration matrix with the verified implementation state.
+2. Implement a minimal Access Boundary for character-scoped information access, including negative access tests.
+3. Implement a minimal Provenance Chain for information sources and derivations.
+4. Implement EXP-004 with a reproducible runner, deterministic scenarios, result files and automated tests.
+5. Prepare `docs/EXP-004_REPORT.md` from actual execution results.
 
-No Cognitive Runtime expansion is authorized by this matrix.
+The Access Boundary and Provenance Chain must remain explicit architectural components. They must not be treated as implemented merely because their specifications or interfaces exist.
+
+EXP-004 remains a specification draft until its runner, scenarios, tests and actual results are completed.
+
+No Cognitive Runtime expansion is authorized by this sequence.
 
 No claim of autonomous cognition, human-like subjective experience or consciousness is made.
 
