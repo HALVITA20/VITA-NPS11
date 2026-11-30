@@ -242,6 +242,7 @@ class CharacterExperiencePipeline:
             updated_state = self.state_application_engine.apply(
                 initial_state,
                 effect,
+                require_provenance=True,
             )
 
             result = CharacterExperienceResult(
