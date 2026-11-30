@@ -12,7 +12,13 @@ participate safely in a larger atomic character-experience transaction.
 
 from __future__ import annotations
 
+import hashlib
 import json
+from datetime import datetime, timezone
+
+from vita_nps11.domain.state_application_provenance import (
+    StateApplicationProvenance,
+)
 
 from vita_nps11.domain.character_state import CharacterState
 from vita_nps11.domain.consequence_effects import CharacterStateEffect
@@ -52,6 +58,37 @@ class SQLiteCharacterStateStore(SQLiteStore):
                     character_id TEXT NOT NULL,
                     payload_json TEXT NOT NULL
                 )
+                """
+            )
+            self._connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS state_application_provenance (
+                    application_id TEXT PRIMARY KEY,
+                    character_id TEXT NOT NULL,
+                    effect_id TEXT NOT NULL UNIQUE,
+                    consequence_id TEXT NOT NULL,
+                    source_trace_id TEXT NOT NULL,
+                    source_event_id TEXT NOT NULL,
+                    applied_at TEXT NOT NULL,
+                    previous_state_fingerprint TEXT NOT NULL,
+                    resulting_state_fingerprint TEXT NOT NULL,
+                    previous_state_json TEXT NOT NULL,
+                    resulting_state_json TEXT NOT NULL,
+                    FOREIGN KEY(effect_id)
+                        REFERENCES applied_character_effects(effect_id),
+                    FOREIGN KEY(consequence_id)
+                        REFERENCES consequences(consequence_id),
+                    FOREIGN KEY(source_trace_id)
+                        REFERENCES memory_traces(trace_id),
+                    FOREIGN KEY(source_event_id)
+                        REFERENCES world_events(event_id)
+                )
+                """
+            )
+            self._connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_state_provenance_character
+                ON state_application_provenance(character_id, applied_at)
                 """
             )
 
@@ -120,6 +157,115 @@ class SQLiteCharacterStateStore(SQLiteStore):
 
             return True
 
+    @staticmethod
+    def _fingerprint(payload_json: str) -> str:
+        return hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+
+    def _source_for_effect(self, effect: CharacterStateEffect):
+        """Return the persisted causal chain, or None for legacy unlinked effects.
+
+        Once a consequence row exists, its character, trace, and event links
+        must all agree. An absent consequence remains supported for legacy
+        direct-engine callers, but receives no provenance record.
+        """
+        row = self._connection.execute(
+            """
+            SELECT c.consequence_id, c.character_id AS consequence_character_id,
+                   c.source_trace_id, c.source_event_id,
+                   t.character_id AS trace_character_id, t.event_id AS trace_event_id,
+                   e.event_id AS stored_event_id
+            FROM consequences AS c
+            LEFT JOIN memory_traces AS t ON t.trace_id = c.source_trace_id
+            LEFT JOIN world_events AS e ON e.event_id = c.source_event_id
+            WHERE c.consequence_id = ?
+            """,
+            (effect.consequence_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        if (
+            row["consequence_character_id"] != effect.character_id
+            or row["trace_character_id"] != effect.character_id
+            or row["trace_event_id"] != row["source_event_id"]
+            or row["stored_event_id"] != row["source_event_id"]
+        ):
+            raise ValueError("effect consequence provenance chain is inconsistent")
+        return row
+
+    def get_state_application_provenance(
+        self, application_id: str
+    ) -> StateApplicationProvenance | None:
+        if not isinstance(application_id, str) or not application_id.strip():
+            raise ValueError("application_id must be a non-empty string")
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM state_application_provenance WHERE application_id = ?",
+                (application_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return StateApplicationProvenance(
+            application_id=row["application_id"],
+            character_id=row["character_id"],
+            effect_id=row["effect_id"],
+            consequence_id=row["consequence_id"],
+            source_trace_id=row["source_trace_id"],
+            source_event_id=row["source_event_id"],
+            applied_at=datetime.fromisoformat(row["applied_at"]),
+            previous_state_fingerprint=row["previous_state_fingerprint"],
+            resulting_state_fingerprint=row["resulting_state_fingerprint"],
+        )
+
+    def list_state_application_provenance(
+        self, character_id: str
+    ) -> list[StateApplicationProvenance]:
+        if not isinstance(character_id, str) or not character_id.strip():
+            raise ValueError("character_id must be a non-empty string")
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT application_id FROM state_application_provenance
+                   WHERE character_id = ? ORDER BY applied_at, application_id""",
+                (character_id,),
+            ).fetchall()
+        return [self.get_state_application_provenance(row["application_id"]) for row in rows]
+
+    def verify_state_application_result(
+        self, application_id: str, state: CharacterState | None = None
+    ) -> bool:
+        """Verify stored snapshot bytes, fingerprint, and causal links."""
+        with self._lock:
+            row = self._connection.execute(
+                """SELECT p.*, a.payload_json AS effect_payload
+                   FROM state_application_provenance p
+                   JOIN applied_character_effects a ON a.effect_id = p.effect_id
+                   WHERE p.application_id = ?""",
+                (application_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            try:
+                effect = CharacterStateEffect.from_record(json.loads(row["effect_payload"]))
+                source = self._source_for_effect(effect)
+                stored_snapshot = self._restore_state(row["resulting_state_json"])
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                return False
+            if source is None:
+                return False
+            if (
+                source["source_trace_id"] != row["source_trace_id"]
+                or source["source_event_id"] != row["source_event_id"]
+                or row["character_id"] != effect.character_id
+                or row["consequence_id"] != effect.consequence_id
+                or self._fingerprint(row["previous_state_json"])
+                    != row["previous_state_fingerprint"]
+                or self._fingerprint(row["resulting_state_json"])
+                    != row["resulting_state_fingerprint"]
+            ):
+                return False
+            if state is not None and state != stored_snapshot:
+                return False
+            return True
+
     def apply_effect_once(
         self,
         effect: CharacterStateEffect,
@@ -138,8 +284,11 @@ class SQLiteCharacterStateStore(SQLiteStore):
         If the effect was already applied, the currently persisted state
         is returned without applying the effect again.
 
-        The effect's provenance must be validated by the application
-        layer before this method is called.
+        When the referenced consequence is persisted, its complete
+        consequence-to-trace-to-event chain is checked in this transaction
+        and an immutable provenance record is written with both fingerprints
+        and the resulting snapshot. Legacy unlinked effects remain supported
+        but are deliberately not assigned fabricated provenance.
 
         When called inside an existing store transaction, this operation
         uses a nested SAVEPOINT and cannot commit the outer transaction.
@@ -210,6 +359,17 @@ class SQLiteCharacterStateStore(SQLiteStore):
                         "applied effect exists without a character state"
                     )
 
+                provenance_exists = self._connection.execute(
+                    "SELECT 1 FROM state_application_provenance WHERE application_id = ?",
+                    (effect.effect_id,),
+                ).fetchone()
+                if provenance_exists is not None and not self.verify_state_application_result(
+                    effect.effect_id
+                ):
+                    raise RuntimeError(
+                        "existing state-application provenance failed verification"
+                    )
+
                 return self._restore_state(
                     current["payload_json"]
                 )
@@ -229,6 +389,8 @@ class SQLiteCharacterStateStore(SQLiteStore):
                         "character state changed since the "
                         "expected snapshot was supplied"
                     )
+
+            source = self._source_for_effect(effect)
 
             self._connection.execute(
                 """
@@ -270,6 +432,37 @@ class SQLiteCharacterStateStore(SQLiteStore):
                     (
                         updated_payload,
                         updated_state.character_id,
+                    ),
+                )
+
+            if source is not None:
+                applied_at = datetime.now(timezone.utc)
+                provenance = StateApplicationProvenance(
+                    application_id=effect.effect_id,
+                    character_id=effect.character_id,
+                    effect_id=effect.effect_id,
+                    consequence_id=effect.consequence_id,
+                    source_trace_id=source["source_trace_id"],
+                    source_event_id=source["source_event_id"],
+                    applied_at=applied_at,
+                    previous_state_fingerprint=self._fingerprint(expected_payload),
+                    resulting_state_fingerprint=self._fingerprint(updated_payload),
+                )
+                self._connection.execute(
+                    """INSERT INTO state_application_provenance (
+                        application_id, character_id, effect_id, consequence_id,
+                        source_trace_id, source_event_id, applied_at,
+                        previous_state_fingerprint, resulting_state_fingerprint,
+                        previous_state_json, resulting_state_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        provenance.application_id, provenance.character_id,
+                        provenance.effect_id, provenance.consequence_id,
+                        provenance.source_trace_id, provenance.source_event_id,
+                        provenance.applied_at.isoformat(),
+                        provenance.previous_state_fingerprint,
+                        provenance.resulting_state_fingerprint, expected_payload,
+                        updated_payload,
                     ),
                 )
 
