@@ -346,9 +346,33 @@ def test_prov_013_provenance_survives_database_reopen(tmp_path):
 def test_prov_014_character_scoped_retrieval_filters_at_storage_layer():
     store = SQLiteCharacterStateStore()
     try:
-        result = process(store)
-        assert [p.application_id for p in store.list_state_application_provenance("victim")] == [result.effect.effect_id]
-        assert store.list_state_application_provenance("another-character") == []
+        victim_result = process(store)
+        other_effect, other_initial, other_updated, _, _, _ = seed_chain(
+            store,
+            suffix="B",
+            character_id="another-character",
+        )
+        store.apply_effect_once(
+            other_effect,
+            other_initial,
+            other_updated,
+            require_provenance=True,
+        )
+
+        victim_records = store.list_state_application_provenance("victim")
+        other_records = store.list_state_application_provenance("another-character")
+
+        assert [item.application_id for item in victim_records] == [
+            victim_result.effect.effect_id
+        ]
+        assert [item.application_id for item in other_records] == [
+            other_effect.effect_id
+        ]
+        assert all(item.character_id == "victim" for item in victim_records)
+        assert all(
+            item.character_id == "another-character"
+            for item in other_records
+        )
     finally:
         store.close()
 
@@ -379,10 +403,11 @@ def test_prov_015_legacy_application_without_provenance_remains_incomplete():
 def test_prov_016_failed_validation_leaves_no_partial_provenance_record():
     store = SQLiteCharacterStateStore()
     try:
-        effect, initial, updated, _, _, consequence_id = seed_chain(store)
+        effect, initial, updated, _, _, consequence_id = seed_chain(store, "A")
+        _, _, _, event_b, _, _ = seed_chain(store, "B")
         store._connection.execute(
-            "UPDATE consequences SET character_id = 'wrong-owner' WHERE consequence_id = ?",
-            (consequence_id,),
+            "UPDATE consequences SET source_event_id = ? WHERE consequence_id = ?",
+            (event_b, consequence_id),
         )
         with pytest.raises(InvalidProvenanceChainError):
             store.apply_effect_once(effect, initial, updated, require_provenance=True)
