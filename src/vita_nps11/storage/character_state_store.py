@@ -33,6 +33,14 @@ class ConcurrentCharacterStateUpdateError(RuntimeError):
     """Raised when an effect is based on a stale character-state snapshot."""
 
 
+class MissingProvenanceSourceError(KeyError):
+    """Raised when strict provenance is required but a source record is missing."""
+
+
+class InvalidProvenanceChainError(ValueError):
+    """Raised when persisted provenance links are inconsistent or unverifiable."""
+
+
 class SQLiteCharacterStateStore(SQLiteStore):
     """Persist character states and atomically track applied effects."""
 
@@ -184,12 +192,21 @@ class SQLiteCharacterStateStore(SQLiteStore):
         if row is None:
             return None
         if (
+            row["trace_character_id"] is None
+            or row["stored_event_id"] is None
+        ):
+            raise MissingProvenanceSourceError(
+                "effect provenance references a missing trace or world event"
+            )
+        if (
             row["consequence_character_id"] != effect.character_id
             or row["trace_character_id"] != effect.character_id
             or row["trace_event_id"] != row["source_event_id"]
             or row["stored_event_id"] != row["source_event_id"]
         ):
-            raise ValueError("effect consequence provenance chain is inconsistent")
+            raise InvalidProvenanceChainError(
+                "effect consequence provenance chain is inconsistent"
+            )
         return row
 
     def get_state_application_provenance(
@@ -204,7 +221,7 @@ class SQLiteCharacterStateStore(SQLiteStore):
             ).fetchone()
         if row is None:
             return None
-        return StateApplicationProvenance(
+        provenance = StateApplicationProvenance(
             application_id=row["application_id"],
             character_id=row["character_id"],
             effect_id=row["effect_id"],
@@ -215,6 +232,11 @@ class SQLiteCharacterStateStore(SQLiteStore):
             previous_state_fingerprint=row["previous_state_fingerprint"],
             resulting_state_fingerprint=row["resulting_state_fingerprint"],
         )
+        if not self.verify_state_application_result(application_id):
+            raise InvalidProvenanceChainError(
+                f"application {application_id!r} has broken provenance"
+            )
+        return provenance
 
     def list_state_application_provenance(
         self, character_id: str
@@ -233,9 +255,14 @@ class SQLiteCharacterStateStore(SQLiteStore):
         self, application_id: str, state: CharacterState | None = None
     ) -> bool:
         """Verify stored snapshot bytes, fingerprint, and causal links."""
+        if not isinstance(application_id, str) or not application_id.strip():
+            raise ValueError("application_id must be a non-empty string")
+        if state is not None and not isinstance(state, CharacterState):
+            raise TypeError("state must be a CharacterState or None")
         with self._lock:
             row = self._connection.execute(
-                """SELECT p.*, a.payload_json AS effect_payload
+                """SELECT p.*, a.payload_json AS effect_payload,
+                          a.character_id AS applied_character_id
                    FROM state_application_provenance p
                    JOIN applied_character_effects a ON a.effect_id = p.effect_id
                    WHERE p.application_id = ?""",
@@ -254,8 +281,12 @@ class SQLiteCharacterStateStore(SQLiteStore):
             if (
                 source["source_trace_id"] != row["source_trace_id"]
                 or source["source_event_id"] != row["source_event_id"]
+                or row["application_id"] != row["effect_id"]
+                or row["effect_id"] != effect.effect_id
                 or row["character_id"] != effect.character_id
+                or row["applied_character_id"] != effect.character_id
                 or row["consequence_id"] != effect.consequence_id
+                or stored_snapshot.character_id != row["character_id"]
                 or self._fingerprint(row["previous_state_json"])
                     != row["previous_state_fingerprint"]
                 or self._fingerprint(row["resulting_state_json"])
@@ -271,6 +302,8 @@ class SQLiteCharacterStateStore(SQLiteStore):
         effect: CharacterStateEffect,
         expected_state: CharacterState,
         updated_state: CharacterState,
+        *,
+        require_provenance: bool = False,
     ) -> CharacterState:
         """Atomically persist an effect application and its resulting state.
 
@@ -287,8 +320,11 @@ class SQLiteCharacterStateStore(SQLiteStore):
         When the referenced consequence is persisted, its complete
         consequence-to-trace-to-event chain is checked in this transaction
         and an immutable provenance record is written with both fingerprints
-        and the resulting snapshot. Legacy unlinked effects remain supported
-        but are deliberately not assigned fabricated provenance.
+        and the resulting snapshot. Set require_provenance=True for strict
+        application paths: missing source records then reject the operation.
+        The default False mode preserves the pre-existing low-level direct
+        state-engine contract; such unlinked applications remain explicitly
+        incomplete and are never assigned fabricated provenance.
 
         When called inside an existing store transaction, this operation
         uses a nested SAVEPOINT and cannot commit the outer transaction.
@@ -307,6 +343,8 @@ class SQLiteCharacterStateStore(SQLiteStore):
             raise TypeError(
                 "updated_state must be a CharacterState"
             )
+        if not isinstance(require_provenance, bool):
+            raise TypeError("require_provenance must be a bool")
 
         if not (
             effect.character_id
@@ -363,10 +401,14 @@ class SQLiteCharacterStateStore(SQLiteStore):
                     "SELECT 1 FROM state_application_provenance WHERE application_id = ?",
                     (effect.effect_id,),
                 ).fetchone()
+                if provenance_exists is None and require_provenance:
+                    raise MissingProvenanceSourceError(
+                        f"application {effect.effect_id!r} has no provenance record"
+                    )
                 if provenance_exists is not None and not self.verify_state_application_result(
                     effect.effect_id
                 ):
-                    raise RuntimeError(
+                    raise InvalidProvenanceChainError(
                         "existing state-application provenance failed verification"
                     )
 
@@ -391,6 +433,10 @@ class SQLiteCharacterStateStore(SQLiteStore):
                     )
 
             source = self._source_for_effect(effect)
+            if source is None and require_provenance:
+                raise MissingProvenanceSourceError(
+                    f"consequence {effect.consequence_id!r} was not found"
+                )
 
             self._connection.execute(
                 """
