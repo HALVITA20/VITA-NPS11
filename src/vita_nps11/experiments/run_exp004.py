@@ -1,3 +1,4 @@
+
 """Reproducible runner for VITA-EXP-004: Temporal Continuity of Character Experience."""
 
 from __future__ import annotations
@@ -351,6 +352,11 @@ def _verify_contradictory_records(
         and store.get_event(testimony_event.event_id) == testimony_event
     )
     return {
+        # This function is called only after the database has been closed and reopened.
+        # Keep the restart requirement explicit in the machine-readable SC-003 result.
+        "contradictory_records_restored_after_restart": (
+            direct_preserved and testimony_preserved
+        ),
         "original_direct_record_preserved": direct_preserved,
         "testimony_record_preserved": testimony_preserved,
         "trace_ids_are_independent": (
@@ -651,6 +657,25 @@ def run_exp004() -> dict[str, Any]:
     }
 
 
+def _normalize_output_numbers(value: Any) -> Any:
+    """Round floating-point values for readable, stable result artifacts.
+
+    This is applied only when serializing/reporting results; experiment calculations
+    and comparisons continue to use their original full-precision values.
+    """
+    if isinstance(value, float):
+        rounded = round(value, 10)
+        # Avoid displaying negative zero in generated artifacts.
+        return 0.0 if rounded == 0 else rounded
+    if isinstance(value, dict):
+        return {key: _normalize_output_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_normalize_output_numbers(item) for item in value]
+    if isinstance(value, tuple):
+        return [_normalize_output_numbers(item) for item in value]
+    return value
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -661,7 +686,8 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    result = run_exp004()
+    # Normalize presentation only; do not alter calculations or PASS/FAIL decisions.
+    result = _normalize_output_numbers(run_exp004())
     args.output_dir.mkdir(parents=True, exist_ok=True)
     json_path = args.output_dir / "exp004-results.json"
     report_path = args.output_dir / "EXP-004_REPORT.md"
