@@ -209,6 +209,35 @@ class SQLiteCharacterStateStore(SQLiteStore):
             )
         return row
 
+    def get_applied_effect(
+        self,
+        effect_id: str,
+    ) -> CharacterStateEffect | None:
+        """Return one persisted state effect by its unique ID.
+
+        This is a read-only lookup. It does not apply the effect or
+        modify the character state.
+        """
+        if not isinstance(effect_id, str) or not effect_id.strip():
+            raise ValueError("effect_id must be a non-empty string")
+
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT payload_json
+                FROM applied_character_effects
+                WHERE effect_id = ?
+                """,
+                (effect_id,),
+            ).fetchone()
+
+        if row is None:
+            return None
+
+        return CharacterStateEffect.from_record(
+            json.loads(row["payload_json"])
+        )
+
     def get_state_application_provenance(
         self, application_id: str
     ) -> StateApplicationProvenance | None:
