@@ -1,4 +1,3 @@
-
 """SQLite persistence for world events, memory traces, and consequences.
 
 World events are append-only and protected by a SHA-256 hash chain.
@@ -280,8 +279,6 @@ class SQLiteStore:
                 (event.event_id,),
             ).fetchone()
 
-            # Existing-event handling must precede chronology validation:
-            # a legitimate retry may refer to an older event.
             if existing is not None:
                 if existing["payload_json"] == payload:
                     return False
@@ -618,6 +615,39 @@ class SQLiteStore:
             )
 
         return tuple(traces)
+
+    def get_memory_trace(self, trace_id: str) -> StoredTrace | None:
+        """Return one persisted memory trace by its unique ID.
+
+        The character ID is resolved first, then the existing restoration
+        path is reused so that trace reconstruction has one implementation.
+        """
+        if not isinstance(trace_id, str) or not trace_id.strip():
+            raise ValueError("trace_id must be a non-empty string")
+
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT character_id
+                FROM memory_traces
+                WHERE trace_id = ?
+                """,
+                (trace_id,),
+            ).fetchone()
+
+        if row is None:
+            return None
+
+        character_id = row["character_id"]
+
+        return next(
+            (
+                item
+                for item in self.traces_for_character(character_id)
+                if item.record.trace_id == trace_id
+            ),
+            None,
+        )
 
     def add_consequence(self, record: ConsequenceRecord) -> bool:
         """Persist a consequence with validated experience provenance.
